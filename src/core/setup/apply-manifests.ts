@@ -10,6 +10,7 @@ import { applyEntityTypes, type ApplyEntityTypesResult } from "./apply-entity-ty
 import { applyDocumentTypes, type ApplyDocumentTypesResult } from "./apply-document-types.js";
 import { applyDocumentTags, type ApplyDocumentTagsResult } from "./apply-document-tags.js";
 import { applyGraphRelations, type ApplyGraphRelationsResult } from "./apply-graph-relations.js";
+import { applyDispatchRoutes, type ApplyDispatchRoutesResult } from "./apply-dispatch-routes.js";
 
 const MANIFEST_DIR = path.join(process.cwd(), "manifests");
 const CORE_DIR = path.join(MANIFEST_DIR, "core");
@@ -84,7 +85,7 @@ const GuidelineFrontmatterSchema = z.object({
 
 type CollectionManifest = z.infer<typeof CollectionManifestSchema>;
 
-interface ManifestFile {
+export interface ManifestFile {
   name: string;
   fullPath: string;
 }
@@ -95,7 +96,7 @@ interface ManifestFile {
  * from an earlier root; files unique to any root are kept. Missing dirs are
  * skipped silently, so an absent manifests/local/ is a no-op.
  */
-async function resolveOverlayFiles(
+export async function resolveOverlayFiles(
   roots: string[],
   category: string,
   ext: string,
@@ -257,6 +258,7 @@ export interface ApplyManifestsResult {
   documentTypes: ApplyDocumentTypesResult;
   documentTags: ApplyDocumentTagsResult;
   graphRelations: ApplyGraphRelationsResult;
+  dispatchRoutes: ApplyDispatchRoutesResult;
   crmProperties?: ApplyCrmPropertiesResult;
 }
 
@@ -294,6 +296,7 @@ export async function applyManifests(options: ApplyOptions): Promise<ApplyManife
   const documentTypes = await applyDocumentTypes(dryRun);
   const documentTags = await applyDocumentTags(dryRun);
   const graphRelations = await applyGraphRelations(dryRun);
+  const dispatchRoutes = await applyDispatchRoutes(dryRun);
 
-  return { collections, guidelines, entityTypes, documentTypes, documentTags, graphRelations, crmProperties };
+  return { collections, guidelines, entityTypes, documentTypes, documentTags, graphRelations, dispatchRoutes, crmProperties };
 }
