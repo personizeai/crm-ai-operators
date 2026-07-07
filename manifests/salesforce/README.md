@@ -8,7 +8,7 @@ Add Salesforce-specific:
 - SOQL query templates for sync operations
 - Salesforce-specific guidelines (object-permission nuances, validation rules)
 
-This folder is currently a placeholder. The `setup.apply` operation reads it via `applyManifests({ crm: "salesforce" })`.
+These are **optional** overrides — the CRM-agnostic manifests in `manifests/core/` already apply to Salesforce, so operations run against a Salesforce-connected org without anything here. This folder is empty until an org needs Salesforce-specific fields or routing rules. The `setup.apply` operation reads it via `applyManifests({ crm: "salesforce" })`.
 
 ## Transports
 

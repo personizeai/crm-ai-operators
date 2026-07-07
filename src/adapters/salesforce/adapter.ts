@@ -1,11 +1,18 @@
 import { crmPassthrough, type CrmPassthroughResponse } from "../passthrough.js";
 
 /**
- * Salesforce adapter.
+ * Salesforce adapter — optional direct-SOQL convenience surface.
  *
- * STATUS: scaffold. The shape mirrors the HubSpot adapter so a calling agent
- * can pattern-match between them. Wire SOQL, sObject CRUD, composite, and bulk
- * methods incrementally as the Salesforce wedge product is built out.
+ * NOTE: the 29 operations do NOT depend on this adapter. They read via
+ * `retrieveRecords` and write via `crmWriteback`, both CRM-agnostic and routed
+ * through the Personize Passthrough — so they run against a Salesforce-connected
+ * org today (see docs/salesforce-integration.md). This adapter is only for
+ * agents that want to issue raw SOQL / sObject calls directly.
+ *
+ * STATUS: `query`, `sobject().get`, and `sobject().create` are wired via the
+ * passthrough. `update` / `upsert` / `delete` and `queryAll` pagination are
+ * still being added. The shape mirrors the HubSpot adapter so a calling agent
+ * can pattern-match between them.
  *
  * Path allowlist (enforced by Personize): /services/data/, /services/apexrest/.
  *

@@ -240,7 +240,7 @@ Personize handles:
 
 - **Node.js ≥ 18**
 - A **Personize account + API key** (`PERSONIZE_SECRET_KEY`) — sign up at [app.personize.ai](https://app.personize.ai)
-- A **connected CRM** (HubSpot today; Salesforce in active build) — one OAuth click in the Personize dashboard
+- A **connected CRM** — HubSpot or Salesforce, one OAuth click in the Personize dashboard
 - An **AI agent / MCP client** (Claude Code, Claude Desktop, Cursor, Codex, …) for agent-driven use — optional if you only use the CLI / cron
 
 ---
@@ -495,7 +495,9 @@ The economic case: one AI agent running five operations from this repo replaces 
 
 ## Status and roadmap
 
-This repo is production-ready for HubSpot. Salesforce is in active scaffold. All `live` operations are in use by Personize customers today.
+This repo is production-ready for **HubSpot and Salesforce**. The `live` operations are CRM-agnostic — they read, score, and write back through the **Personize Passthrough**, which handles OAuth, sync, and audit uniformly across both (see [docs/salesforce-integration.md](docs/salesforce-integration.md)). All `live` operations are in use by Personize customers today.
+
+The optional direct-SOQL convenience surface in [`src/adapters/salesforce/`](src/adapters/salesforce/adapter.ts) has `query` / `get` / `create` wired; `update` / `upsert` / `delete` are still being added — but operations write through `crmWriteback`, not this adapter, so they aren't blocked by it.
 
 Planned:
 - Pipedrive adapter
