@@ -69,8 +69,22 @@ credential the customer supplies. It stays inside their network, which is the
 point of the private deployment.
 
 ```bash
-HUBSPOT_PRIVATE_APP_TOKEN=pat-na1-...   # private mode only
+# HubSpot — one private-app token
+HUBSPOT_PRIVATE_APP_TOKEN=pat-na1-...
+
+# Salesforce — instance host, plus a connected app's client credentials
+SALESFORCE_INSTANCE_URL=https://acme.my.salesforce.com
+SALESFORCE_CLIENT_ID=...
+SALESFORCE_CLIENT_SECRET=...
+# …or a pre-issued session instead of the client credentials:
+# SALESFORCE_ACCESS_TOKEN=00D...
 ```
+
+Salesforce sessions expire on an org-configured timeout, so with client
+credentials the engine mints its own token at `/services/oauth2/token`, caches it,
+and re-mints once on a 401 — there is nothing to rotate by hand. A pre-issued
+`SALESFORCE_ACCESS_TOKEN` is honored as-is and is *not* refreshed, so it will
+start failing when the session times out; prefer the connected app.
 
 Operations are unchanged: they still call `crmPassthrough`, which picks the
 transport (`src/adapters/crm-direct.ts`). The Personize passthrough always wins
@@ -81,13 +95,23 @@ org's traffic — and its audit trail — around Personize.
   maps native fields with the *same* manifest `crmFields` hosted sync uses, and
   writes them as authoritative properties. Contacts are keyed by email and
   companies by domain — never mixed, because the gateway keys records
-  deterministically per identity kind.
+  deterministically per identity kind. HubSpot is paged over the REST cursor;
+  Salesforce over SOQL with `nextRecordsUrl`.
 - **Sync out:** the inline `crmWriteback` path works unchanged; it now travels
   over the direct client instead of the passthrough.
 - **Scheduling:** the gateway's PG-native `/schedules` replaces `crm.sync-schedule`.
 
-Salesforce direct access is not wired yet — it raises a clear error rather than
-skipping silently. Hosted Salesforce is unaffected.
+### Salesforce specifics
+
+- **Lead *and* Contact are pulled** into the unified `contacts` collection, each
+  tagged with `crm_object_type`. That tag is what routes write-back back to the
+  right sObject (`salesforceObjectFor`), so scores on a Lead land on the Lead.
+- **Account `Website` is normalized to a bare domain** on import, so the same
+  company keys identically whether it came from Salesforce or HubSpot. Without
+  that, `https://www.acme.com/` and `acme.com` would be two records the gateway
+  never reconciles.
+- Custom-field provisioning still needs the Tooling API; grant field-level
+  security after setup as in hosted mode.
 
 ## Setup (schema + guidelines)
 

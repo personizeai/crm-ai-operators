@@ -11,6 +11,20 @@ describe("crm.sync-import", () => {
     assert.equal(crmSyncImport.requires?.includes("managedSync") ?? false, false);
   });
 
+  test("a Salesforce dry run covers both Lead and Contact so no prospect is missed", async () => {
+    const result = await crmSyncImport.run(
+      { crm: "salesforce", objects: ["contact"] },
+      { runId: "test-run", dryRun: true, crm: "salesforce" } as any,
+    );
+
+    const plan = (result.metrics as any).plan.contact;
+    assert.deepEqual(plan.objects, ["Contact", "Lead"]);
+    // Leads and Contacts must be distinguishable after import, because write-back
+    // routes to a different sObject for each.
+    assert.equal(plan.soql[0].startsWith("SELECT Id, "), true);
+    assert.match(plan.soql[1], /FROM Lead$/);
+  });
+
   test("a dry run reports the plan without calling the CRM or writing records", async () => {
     let fetched = false;
     const original = globalThis.fetch;

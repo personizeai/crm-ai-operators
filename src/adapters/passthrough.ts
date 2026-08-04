@@ -1,7 +1,7 @@
 import type { CrmPassthroughResult } from "@personize/sdk";
 import { client, hasCapability } from "../core/config.js";
 import { PERSONIZE_CRM_CONNECTION_ID } from "../core/config.js";
-import { routeCrmRequest, directCrmToken } from "./crm-direct.js";
+import { routeCrmRequest, resolveDirectCredentials } from "./crm-direct.js";
 import type { CrmId } from "../core/operations/types.js";
 
 export interface CrmPassthroughRequest {
@@ -56,7 +56,7 @@ export async function crmPassthrough<T>(request: CrmPassthroughRequest): Promise
 
   return routeCrmRequest<T>(request, {
     passthroughAvailable: brokered && typeof crmClient?.request === "function",
-    token: directCrmToken(request.crm),
+    credentials: resolveDirectCredentials(request.crm),
     viaPassthrough: () => {
       const connectionId = request.connectionId ?? PERSONIZE_CRM_CONNECTION_ID;
       const headers = connectionId

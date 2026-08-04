@@ -2,7 +2,16 @@ import { logger } from "../../lib/logger.js";
 import { saveRecords } from "../../lib/persist.js";
 import { crmRequestFields, loadCollectionManifest } from "../../lib/crm-field-map.js";
 import { crmPassthrough } from "../../../adapters/passthrough.js";
-import { IDENTITY_PROPERTY, pullCrmRecords, toImportRows, toSaveRecords } from "../../../adapters/crm-import.js";
+import {
+  IDENTITY_PROPERTY,
+  buildSoql,
+  pullCrmRecords,
+  pullSalesforceRecords,
+  toImportRows,
+  toSaveRecords,
+  type ImportRow,
+} from "../../../adapters/crm-import.js";
+import { SF_API_VERSION } from "../../../adapters/salesforce/adapter.js";
 import type { CrmId, OperationEntry } from "../types.js";
 
 // Sync-in for backends without Personize-managed datasources — i.e. Personize
@@ -18,6 +27,18 @@ const HUBSPOT_OBJECT_PATH: Record<SyncEntity, string> = {
   contact: "/crm/v3/objects/contacts",
   company: "/crm/v3/objects/companies",
 };
+
+/**
+ * Salesforce splits people across Lead (pre-conversion) and Contact. Both are
+ * pulled into the unified `contacts` collection and tagged with `crm_object_type`,
+ * which is what routes write-back back to the right sObject.
+ */
+const SALESFORCE_OBJECTS: Record<SyncEntity, string[]> = {
+  contact: ["Contact", "Lead"],
+  company: ["Account"],
+};
+
+const sfDataPath = (suffix: string) => `/services/data/${SF_API_VERSION}${suffix}`;
 
 /** Accept `objects: ["contact"]`, a single string, or default to both. */
 export function resolveEntities(requested: unknown): SyncEntity[] {
@@ -54,7 +75,16 @@ export const crmSyncImport: OperationEntry = {
       const plan: Record<string, unknown> = {};
       for (const entity of entities) {
         const manifest = await loadCollectionManifest(COLLECTION[entity]);
-        plan[entity] = { fields: crmRequestFields(manifest, crm), collection: COLLECTION[entity] };
+        const fields = crmRequestFields(manifest, crm);
+        plan[entity] =
+          crm === "salesforce"
+            ? {
+                fields,
+                collection: COLLECTION[entity],
+                objects: SALESFORCE_OBJECTS[entity],
+                soql: SALESFORCE_OBJECTS[entity].map((object) => buildSoql(object, fields, maxRecords)),
+              }
+            : { fields, collection: COLLECTION[entity], objects: [HUBSPOT_OBJECT_PATH[entity]] };
       }
       return {
         ok: true,
@@ -83,34 +113,69 @@ export const crmSyncImport: OperationEntry = {
     for (const entity of entities) {
       const manifest = await loadCollectionManifest(COLLECTION[entity]);
       const fields = crmRequestFields(manifest, crm);
+      const rows: ImportRow[] = [];
+      let pulled = 0;
 
-      const records = await pullCrmRecords(
-        { crm, objectPath: HUBSPOT_OBJECT_PATH[entity], fields, maxRecords },
-        {
-          request: async (query) => {
-            const res = await crmPassthrough<unknown>({
+      if (crm === "salesforce") {
+        for (const object of SALESFORCE_OBJECTS[entity]) {
+          const records = await pullSalesforceRecords(
+            { object, fields, maxRecords },
+            {
+              query: async (soql) =>
+                (
+                  await crmPassthrough<Record<string, unknown>>({
+                    crm,
+                    method: "GET",
+                    path: sfDataPath("/query"),
+                    query: { q: soql },
+                  })
+                ).body,
+              // nextRecordsUrl is already a full `/services/data/...` path.
+              queryMore: async (nextUrl) =>
+                (await crmPassthrough<Record<string, unknown>>({ crm, method: "GET", path: nextUrl })).body,
+            },
+          );
+
+          pulled += records.length;
+          rows.push(
+            ...toImportRows(manifest, records, {
               crm,
-              method: "GET",
-              path: HUBSPOT_OBJECT_PATH[entity],
-              query,
-            });
-            return res.body;
+              entityType: entity,
+              extra: entity === "contact" ? { crm_object_type: object } : undefined,
+            }),
+          );
+        }
+      } else {
+        const records = await pullCrmRecords(
+          { crm, objectPath: HUBSPOT_OBJECT_PATH[entity], fields, maxRecords },
+          {
+            request: async (query) => {
+              const res = await crmPassthrough<unknown>({
+                crm,
+                method: "GET",
+                path: HUBSPOT_OBJECT_PATH[entity],
+                query,
+              });
+              return res.body;
+            },
           },
-        },
-      );
+        );
 
-      const rows = toImportRows(manifest, records, { crm, entityType: entity });
+        pulled = records.length;
+        rows.push(...toImportRows(manifest, records, { crm, entityType: entity }));
+      }
+
       const imported = await saveRecords(entity, COLLECTION[entity], toSaveRecords(rows, entity));
 
-      perEntity[entity] = { pulled: records.length, imported, skipped: records.length - rows.length };
+      perEntity[entity] = { pulled, imported, skipped: pulled - rows.length };
       totalImported += imported;
 
       logger.info("crm.sync-import: entity imported", {
         crm,
         entity,
-        pulled: records.length,
+        pulled,
         imported,
-        skipped: records.length - rows.length,
+        skipped: pulled - rows.length,
       });
     }
 
