@@ -495,9 +495,7 @@ The economic case: one AI agent running five operations from this repo replaces 
 
 ## Status and roadmap
 
-This repo is production-ready for **HubSpot and Salesforce**. The `live` operations are CRM-agnostic — they read, score, and write back through the **Personize Passthrough**, which handles OAuth, sync, and audit uniformly across both (see [docs/salesforce-integration.md](docs/salesforce-integration.md)). All `live` operations are in use by Personize customers today.
-
-The optional direct-SOQL convenience surface in [`src/adapters/salesforce/`](src/adapters/salesforce/adapter.ts) has `query` / `get` / `create` wired; `update` / `upsert` / `delete` are still being added — but operations write through `crmWriteback`, not this adapter, so they aren't blocked by it.
+This repo is production-ready for **HubSpot and Salesforce**. Both providers share the full path — connection check, managed sync (in/out/schedule), custom-field provisioning, scoring, and CRM write-back — routed through the **Personize Passthrough**, which handles OAuth, sync, and audit uniformly across both (see [docs/salesforce-integration.md](docs/salesforce-integration.md)). Every `live` operation runs identically across connected CRMs, and all `live` operations are in use by Personize customers today.
 
 Planned:
 - Pipedrive adapter
