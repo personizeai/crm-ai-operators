@@ -37,6 +37,7 @@ export const crmSyncOut: OperationEntry = {
   cost: "medium",
   run_mode: "on-decision",
   guidelines_required: ["crm-writeback-policy"],
+  requires: ["managedSync"], // Personize-managed datasources — hosted only; private writes back via the direct client
   run: async (input, context) => {
     const inputObj = (input ?? {}) as { crm?: string; provider?: string; objects?: unknown };
     const provider = (inputObj.provider ?? inputObj.crm ?? context.crm ?? "hubspot") as SyncProvider;

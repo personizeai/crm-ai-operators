@@ -201,39 +201,43 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
     // name/slug, so the shim MUST expose list (not just retrieve) or governed
     // operations see empty governance on the gateway.
     context: {
+      // NOTE: governance lookups deliberately do NOT fail soft. An empty result
+      // from a healthy gateway means "this org has no such guideline"; an empty
+      // result from a transport failure would mean "run ungoverned and never say
+      // so". Those must not be the same value, so transport errors propagate.
       async list(payload?: { type?: string }) {
-        try {
-          // Hosted context.list is GET /api/v1/context (a by-name/id lookup); the
-          // gateway is queried with the same type scope server-side. Endpoint shape
-          // pending live validation — fails soft to [].
-          const qs = payload?.type ? `?type=${encodeURIComponent(payload.type)}` : "";
-          const resp = await http.get(`/context${qs}`);
-          const docs = (resp?.data ?? resp?.documents ?? resp ?? []) as any[];
-          const data = (Array.isArray(docs) ? docs : [docs]).map((d: any) => ({
-            name: d?.name ?? d?.title,
-            slug: d?.slug,
-            value: d?.content ?? d?.body ?? d?.value,
-            content: d?.content ?? d?.body,
-          }));
-          return { data };
-        } catch (error) {
-          logger.warn("gateway.context.list failed", { error: errMsg(error) });
-          return { data: [] };
-        }
+        // Hosted context.list is GET /api/v1/context (a by-name/id lookup); the
+        // gateway is queried with the same type scope server-side.
+        const qs = payload?.type ? `?type=${encodeURIComponent(payload.type)}` : "";
+        const resp = await http.get(`/context${qs}`).catch((error) => {
+          logger.error("gateway.context.list failed — refusing to report guidelines as absent", {
+            error: errMsg(error),
+          });
+          throw error;
+        });
+        const docs = (resp?.data ?? resp?.documents ?? resp ?? []) as any[];
+        const data = (Array.isArray(docs) ? docs : [docs]).map((d: any) => ({
+          name: d?.name ?? d?.title,
+          slug: d?.slug,
+          value: d?.content ?? d?.body ?? d?.value,
+          content: d?.content ?? d?.body,
+        }));
+        return { data };
       },
       async retrieve(payload: { contextNames?: string[]; types?: string[] }) {
         const name = payload?.contextNames?.[0];
-        try {
-          const resp = await http.post("/memory/retrieve", { message: name });
-          const docs = resp?.documents ?? resp?.data ?? [];
-          const items = (Array.isArray(docs) ? docs : [docs])
-            .map((d: any) => ({ value: d?.content ?? d?.body ?? d?.value }))
-            .filter((d: any) => typeof d.value === "string");
-          return { data: items };
-        } catch (error) {
-          logger.warn("gateway.context.retrieve failed", { name, error: errMsg(error) });
-          return { data: [] };
-        }
+        const resp = await http.post("/memory/retrieve", { message: name }).catch((error) => {
+          logger.error("gateway.context.retrieve failed — refusing to report guidelines as absent", {
+            name,
+            error: errMsg(error),
+          });
+          throw error;
+        });
+        const docs = resp?.documents ?? resp?.data ?? [];
+        const items = (Array.isArray(docs) ? docs : [docs])
+          .map((d: any) => ({ value: d?.content ?? d?.body ?? d?.value }))
+          .filter((d: any) => typeof d.value === "string");
+        return { data: items };
       },
     },
 

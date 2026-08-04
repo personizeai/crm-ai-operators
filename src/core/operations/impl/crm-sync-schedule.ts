@@ -42,6 +42,7 @@ export const crmSyncSchedule: OperationEntry = {
   cost: "low",
   run_mode: "manual",
   guidelines_required: [],
+  requires: ["managedSync"], // Personize-managed datasources — hosted only; private schedules via the gateway's /schedules
   run: async (input, context) => {
     const inputObj = (input ?? {}) as {
       crm?: string;

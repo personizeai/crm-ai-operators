@@ -51,11 +51,43 @@ clear message when the backend can't meet it, and the triage menu hides them.
 | **Rubric eval** (`evaluate`) | ✅ | ❌ | Use the self-check instruction pattern instead (works on both) — see `lib/instruction-patterns.ts` |
 | Multi-step `instructions[]` | ✅ | ❌ | Needs server-side `<output>` extraction; use single-prompt instructions |
 | Outbound platform webhooks | ✅ | ➖ | Gateway has no outbound events; drive dispatch via its `/schedules` (cron/rate) instead |
+| **Personize-managed CRM sync** (`managedSync`) | ✅ | ❌ | Personize Private ships without CRM connectors. `crm.sync-core` / `crm.sync-out` / `crm.sync-schedule` are refused up front; use `crm.sync-import` |
+| **Personize-brokered CRM calls** (`crmPassthrough`) | ✅ | ❌ | Same reason. Private mode reaches the CRM with the customer's own credential — see below |
+| Governance lookups | ✅ | ✅ | A transport failure throws instead of reading as "this org has no guidelines" |
 
 Operations unavailable in private mode today: `research.account-deep-dive`,
-`research.contact-background` (autonomous web research). Everything else — scoring,
-analysis, generation (incl. the self-verifying outreach sequence), sync, reports,
-optimize, and all dispatch patterns (sequential/parallel/batch/chain/triage) — runs.
+`research.contact-background` (autonomous web research), and the three
+Personize-managed sync operations (`crm.sync-core`, `crm.sync-out`,
+`crm.sync-schedule`). Everything else — scoring, analysis, generation (incl. the
+self-verifying outreach sequence), reports, optimize, and all dispatch patterns
+(sequential/parallel/batch/chain/triage) — runs.
+
+## CRM access in private mode
+
+Personize Private has no CRM connectors, so the engine talks to the CRM with a
+credential the customer supplies. It stays inside their network, which is the
+point of the private deployment.
+
+```bash
+HUBSPOT_PRIVATE_APP_TOKEN=pat-na1-...   # private mode only
+```
+
+Operations are unchanged: they still call `crmPassthrough`, which picks the
+transport (`src/adapters/crm-direct.ts`). The Personize passthrough always wins
+when it is available, so a token left in a hosted environment cannot reroute that
+org's traffic — and its audit trail — around Personize.
+
+- **Sync in:** `crm.sync-import` pages contacts/companies through that transport,
+  maps native fields with the *same* manifest `crmFields` hosted sync uses, and
+  writes them as authoritative properties. Contacts are keyed by email and
+  companies by domain — never mixed, because the gateway keys records
+  deterministically per identity kind.
+- **Sync out:** the inline `crmWriteback` path works unchanged; it now travels
+  over the direct client instead of the passthrough.
+- **Scheduling:** the gateway's PG-native `/schedules` replaces `crm.sync-schedule`.
+
+Salesforce direct access is not wired yet — it raises a clear error rather than
+skipping silently. Hosted Salesforce is unaffected.
 
 ## Setup (schema + guidelines)
 

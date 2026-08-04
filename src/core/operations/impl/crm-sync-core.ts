@@ -60,6 +60,7 @@ export const crmSyncCore: OperationEntry = {
   cost: "medium",
   run_mode: "on-trigger",
   guidelines_required: ["crm-writeback-policy", "data-hygiene"],
+  requires: ["managedSync"], // Personize-managed datasources — hosted only; private syncs via /memory/import
   run: async (input, context) => {
     const inputObj = (input ?? {}) as {
       crm?: string;

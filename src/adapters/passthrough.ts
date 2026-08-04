@@ -1,6 +1,7 @@
 import type { CrmPassthroughResult } from "@personize/sdk";
-import { client } from "../core/config.js";
+import { client, hasCapability } from "../core/config.js";
 import { PERSONIZE_CRM_CONNECTION_ID } from "../core/config.js";
+import { routeCrmRequest, directCrmToken } from "./crm-direct.js";
 import type { CrmId } from "../core/operations/types.js";
 
 export interface CrmPassthroughRequest {
@@ -41,24 +42,35 @@ export async function crmPassthrough<T>(request: CrmPassthroughRequest): Promise
   const crmClient = (client as unknown as Record<string, { request?: <R>(opts: unknown) => Promise<CrmPassthroughResult<R>> }>)[
     request.crm
   ];
-  if (!crmClient || typeof crmClient.request !== "function") {
+  const brokered = hasCapability("crmPassthrough");
+
+  // Hosted backend, but no `.request` on the client — that's an SDK version
+  // problem, not a private-mode fallback. Say so plainly instead of telling the
+  // operator to set a token they don't need.
+  if (brokered && typeof crmClient?.request !== "function") {
     throw new Error(
       `CRM passthrough unavailable for "${request.crm}": client.${request.crm}.request not found. ` +
         "Requires @personize/sdk >= 0.14.0 and a supported provider (hubspot | salesforce).",
     );
   }
 
-  const connectionId = request.connectionId ?? PERSONIZE_CRM_CONNECTION_ID;
-  const headers = connectionId
-    ? { ...(request.headers ?? {}), "x-personize-connection-id": connectionId }
-    : request.headers;
+  return routeCrmRequest<T>(request, {
+    passthroughAvailable: brokered && typeof crmClient?.request === "function",
+    token: directCrmToken(request.crm),
+    viaPassthrough: () => {
+      const connectionId = request.connectionId ?? PERSONIZE_CRM_CONNECTION_ID;
+      const headers = connectionId
+        ? { ...(request.headers ?? {}), "x-personize-connection-id": connectionId }
+        : request.headers;
 
-  return crmClient.request<T>({
-    method: request.method,
-    path: request.path,
-    query: request.query,
-    body: request.body,
-    headers,
-    timeoutMs: request.timeoutMs,
+      return crmClient!.request!<T>({
+        method: request.method,
+        path: request.path,
+        query: request.query,
+        body: request.body,
+        headers,
+        timeoutMs: request.timeoutMs,
+      });
+    },
   });
 }

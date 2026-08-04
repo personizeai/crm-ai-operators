@@ -39,6 +39,17 @@ export interface Capabilities {
   bulkMemorize: boolean;
   /** Platform emits subscribable events. Hosted yes; private uses schedules/polling. */
   webhooks: boolean;
+  /**
+   * Personize-managed CRM sync (client.integrations.datasources). Hosted only —
+   * Personize Private ships without CRM connectors by design, so the gateway has
+   * no datasource to drive. Private mode syncs via /memory/import instead.
+   */
+  managedSync: boolean;
+  /**
+   * Personize-brokered CRM HTTP (client.<crm>.request). Hosted only, for the same
+   * reason. In private mode CRM access comes from a direct, customer-keyed client.
+   */
+  crmPassthrough: boolean;
 }
 
 const HOSTED_CAPS: Capabilities = {
@@ -48,6 +59,8 @@ const HOSTED_CAPS: Capabilities = {
   evaluate: true,
   bulkMemorize: true,
   webhooks: true,
+  managedSync: true,
+  crmPassthrough: true,
 };
 
 const PRIVATE_CAPS: Capabilities = {
@@ -57,6 +70,8 @@ const PRIVATE_CAPS: Capabilities = {
   evaluate: false,
   bulkMemorize: true,
   webhooks: false,
+  managedSync: false,
+  crmPassthrough: false,
 };
 
 export const CAPABILITIES: Capabilities = PERSONIZE_MODE === "private" ? PRIVATE_CAPS : HOSTED_CAPS;

@@ -5,6 +5,7 @@ import { setupDiff } from "./impl/setup-diff.js";
 import { crmSyncCore } from "./impl/crm-sync-core.js";
 import { crmSyncOut } from "./impl/crm-sync-out.js";
 import { crmSyncSchedule } from "./impl/crm-sync-schedule.js";
+import { crmSyncImport } from "./impl/crm-sync-import.js";
 import { syncPushProperties } from "./impl/sync-push-properties.js";
 import { syncPullEngagements } from "./impl/sync-pull-engagements.js";
 import { researchAccountDeepDive } from "./impl/research-account-deep-dive.js";
@@ -38,6 +39,7 @@ const ALL: OperationEntry[] = [
   crmSyncCore,
   crmSyncOut,
   crmSyncSchedule,
+  crmSyncImport,
   syncPushProperties,
   syncPullEngagements,
   syncNormalizeLifecycle,
