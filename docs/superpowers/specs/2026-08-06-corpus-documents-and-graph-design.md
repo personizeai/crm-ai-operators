@@ -83,7 +83,7 @@ Consequence: the graph cannot answer one question a property query couldn't.
 
 | API capability | Manifest today | Consequence |
 |---|---|---|
-| Doc-type `constraint_level`, `scoring_boost`, `intent_boosts`, `routing_keywords`, `always_on_eligible`, `require_rfc2119`, `min/max_words`, `output_structure_hint`, `agent_instruction`, `when_to_use`, `example_titles` | `{name, displayName, description, tags}` — and `apply-document-types.ts:89` drops even the tags | Doc types are a naming convention, not a contract |
+| Doc-type `constraint_level`, `scoring_boost`, `intent_boosts`, `routing_keywords`, `always_on_eligible`, `require_rfc2119`, `min/max_words`, `output_structure_hint`, `agent_instruction`, `when_to_use`, `example_titles` | manifest carries `{name, displayName, description, tags}`; only `type_name`/`label`/`description` are sent | Doc types are a naming convention, not a contract. **Not an oversight:** `apply-document-types.ts:89` documents that the endpoint does not model tags, root-caused live in `49dca60`. The gap is that the *manifest* never offered the steering fields, not that the apply step dropped them. |
 | Tag `aliases[]` | absent | Agents invent `pain-point` / `painpoint` / `pain_points`; nothing snaps them to canonical |
 | Relation `isSymmetric`, `inverseType`, `defaultWeight`, `category`, `examples` | absent | Manual inverse duplicates; no weighting for ranking |
 | **Graph rules** (`v1_1.memory.graph.createRule` — Channel B property→edge inference) | **no manifest exists** | An entire capability is unprovisioned |
