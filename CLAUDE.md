@@ -8,3 +8,4 @@ Repo-specific reads at session start:
 - [AGENTS.md](AGENTS.md) — operating instructions (load first)
 - [README.md](README.md) — product positioning
 - [docs/RUNTIME.md](docs/RUNTIME.md) — Setup / Operation / Optimization modes
+- [docs/UPGRADING.md](docs/UPGRADING.md) — capability levels and how a fork adopts them

@@ -204,6 +204,23 @@ they accept in their schema. Don't invent filter formats per operation.
   speculatively.
 - `manual` — only when the user explicitly asks.
 
+### Capability levels
+
+Every operation declares a `level`, visible in `operation_list` and
+`crm-agent operation list`:
+
+- **L1 — Records.** Properties and atomic memories. Every install has these.
+- **L2 — Documents.** Corpus ingestion, encounter records, account dossiers.
+- **L3 — Graph.** Relationship intelligence across records.
+
+**Levels compose. A higher level never deprecates a lower one** — an L1
+operation is not the "old way", it is the right answer for its own job. If a
+level's operations are absent from your listing, this install has not adopted
+that level yet; see [docs/UPGRADING.md](docs/UPGRADING.md).
+
+When an operation declares `supersedes`, run it *instead of* the operations it
+names — not alongside them, or the same source gets written twice.
+
 ---
 
 ## How to add a new operation

@@ -186,6 +186,14 @@ export const scorePartnerFit: OperationEntry = {
 };
 ```
 
+Two more `OperationEntry` fields you may need beyond what this example shows
+(both optional, so this example correctly omits them):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `level` | `1 \| 2 \| 3` | Capability level. **Omit it** unless the operation genuinely needs documents (2) or the graph (3) — omitted means 1, and level 1 is the right default. |
+| `supersedes` | `string[]` | Operation names this one replaces. Only set when the operations write the same thing from the same source; the dispatcher will skip the named operations. |
+
 ### Step 3: Register in the operation registry
 
 File: `src/core/operations/registry.ts`
