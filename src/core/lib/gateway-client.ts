@@ -25,8 +25,11 @@ import { logger } from "./logger.js";
 //
 // STATUS: endpoint contracts follow docs/"Personize Private" handbook v0.5.0.
 // The response-shape mappings are best-effort and pending validation against a
-// live gateway; everything fails soft and this module is inert unless
-// PERSONIZE_MODE=private. See docs/PERSONIZE-PRIVATE.md.
+// live gateway; most paths fail soft and this module is inert unless
+// PERSONIZE_MODE=private. The import paths (client.memory.import and
+// client.v1_1.memory.import) are the exception: they intentionally propagate
+// errors to their caller, which already wraps the call and handles failure.
+// See docs/PERSONIZE-PRIVATE.md.
 // -----------------------------------------------------------------------------
 
 export interface GatewayClientOptions {
@@ -90,6 +93,21 @@ function safeJson(text: string): unknown {
  */
 export function createGatewayClient(opts: GatewayClientOptions): any {
   const http = makeHttp(opts);
+
+  // Shared by client.memory.import and client.v1_1.memory.import — both are the same gateway
+  // call. Forwards the full payload (rows, mapping, source, options) so mode/tier computed by
+  // the caller (e.g. bulk vs async, pro tier) are not silently dropped. Errors propagate to the
+  // caller by design — see the module header.
+  async function postImport(payload: any) {
+    const resp = await http.post("/memory/import", {
+      rows: payload?.rows ?? [],
+      mapping: payload?.mapping,
+      source: payload?.source,
+      options: payload?.options,
+    });
+    const jobId = resp?.jobId ?? resp?.data?.jobId ?? "unknown";
+    return { data: { eventId: jobId, trackingId: jobId } };
+  }
 
   return {
     // ---- identity / health ------------------------------------------------
@@ -176,12 +194,7 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
 
       // Bulk import → gateway async import. Returns a jobId we surface as eventId.
       async import(payload: any) {
-        const resp = await http.post("/memory/import", {
-          rows: payload?.rows ?? [],
-          mapping: payload?.mapping,
-        });
-        const jobId = resp?.jobId ?? resp?.data?.jobId ?? "unknown";
-        return { data: { eventId: jobId, trackingId: jobId } };
+        return postImport(payload);
       },
 
       /** @deprecated v1 name. Kept so existing private-mode callers keep working. */
@@ -197,12 +210,7 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
     v1_1: {
       memory: {
         async import(payload: any) {
-          const resp = await http.post("/memory/import", {
-            rows: payload?.rows ?? [],
-            mapping: payload?.mapping,
-          });
-          const jobId = resp?.jobId ?? resp?.data?.jobId ?? "unknown";
-          return { data: { eventId: jobId, trackingId: jobId } };
+          return postImport(payload);
         },
       },
     },

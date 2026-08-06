@@ -95,10 +95,12 @@ export interface OperationEntry {
   /** Capability level. Absent means 1 — the records model every fork has. */
   level?: OperationLevel;
   /**
-   * Operations this one replaces when both are available. The dispatcher skips
-   * a superseded operation for a record type when its superseding operation is
-   * configured, so a fork that adopts a higher level does not double-write.
-   * Superseded operations remain runnable on their own and are never deprecated.
+   * Operations this one replaces when both are available. Not yet enforced —
+   * nothing reads this field today. When the skip logic lands with the first
+   * operation that declares it, the dispatcher will skip a superseded operation
+   * for a record type when its superseding operation is configured, so a fork
+   * that adopts a higher level does not double-write. Superseded operations
+   * remain runnable on their own and are never deprecated.
    */
   supersedes?: string[];
   skip_if?: SkipIfRule;

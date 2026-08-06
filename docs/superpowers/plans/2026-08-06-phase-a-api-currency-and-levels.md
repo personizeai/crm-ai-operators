@@ -735,4 +735,4 @@ grep -rn "29 operations" --include=*.md . --exclude-dir=node_modules            
 npm run operation:list                                                                   # every line L1
 ```
 
-A fork merging this phase gets: a working bulk-ingest operation instead of one calling a sunset endpoint, a level field that reads `L1` everywhere, and a document explaining what comes next. No command changed. No behaviour changed.
+A fork merging this phase gets: a working bulk-ingest operation instead of one calling a sunset endpoint, a level field that reads `L1` everywhere, and a document explaining what comes next. No command, flag, or default changed — the only observable difference is additional columns in `operation list` output.

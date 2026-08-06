@@ -42,6 +42,7 @@ server.tool(
         OPERATION_NAMES.map((name) => ({
           name,
           level: levelOf(OPERATIONS[name]),
+          status: OPERATIONS[name].status ?? "live",
           mode: OPERATIONS[name].mode,
           description: OPERATIONS[name].description,
           ...(OPERATIONS[name].supersedes ? { supersedes: OPERATIONS[name].supersedes } : {}),

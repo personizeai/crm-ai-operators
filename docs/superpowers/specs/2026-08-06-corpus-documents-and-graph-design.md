@@ -191,7 +191,7 @@ No new command. `setup.diff` gains `--level <n>` and reports what a level requir
 
 ```
 $ crm-agent setup diff --level 2
-Level 1  ✓ 12 collections · 18 guidelines · 22 CRM fields
+Level 1  ✓ 13 collections · 18 guidelines · 22 CRM fields
 Level 2  ✗ missing: 3 doc-types (encounter_record, account_dossier, obligation_record)
            missing: 7 document tags
          → crm-agent setup apply --level 2

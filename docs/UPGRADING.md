@@ -24,6 +24,11 @@ supported configuration — nothing about it is deprecated.
 
 Levels compose. Adopting L2 changes nothing about your L1 operations.
 
+Pulling changes that add collection properties (e.g. a manifest gaining a new field) does not
+reach your org by itself — run `npm run setup:diff` to see what would change, then
+`npm run setup` (or `crm-agent setup apply`) before operations depending on those properties
+behave as documented.
+
 ## Adopting a level
 
 Levels are provisioned from manifests, not code. Once implemented, adopting

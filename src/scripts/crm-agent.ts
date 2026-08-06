@@ -50,7 +50,7 @@ const [scope, action, maybeName] = positionals;
 if (scope === "operation" && action === "list") {
   for (const name of OPERATION_NAMES) {
     const entry = OPERATIONS[name];
-    console.log(`L${levelOf(entry)}  ${name.padEnd(24)} ${entry.mode.padEnd(12)} ${entry.description}`);
+    console.log(`L${levelOf(entry)}  ${(entry.status ?? "live").padEnd(9)} ${name.padEnd(24)} ${entry.mode.padEnd(12)} ${entry.description}`);
   }
   process.exit(0);
 }
