@@ -10,8 +10,9 @@
     { "propertyName": "Type", "systemName": "type", "type": "options", "autoSystem": false, "options": ["email", "call", "meeting", "linkedin", "sms", "chat", "form", "note", "other"], "description": "Channel/medium of the conversation." },
     { "propertyName": "Direction", "systemName": "direction", "type": "options", "autoSystem": false, "options": ["inbound", "outbound", "internal"], "description": "Who initiated the conversation." },
     { "propertyName": "Subject", "systemName": "subject", "type": "text", "autoSystem": false, "description": "Subject line for emails; topic for calls; title for meetings." },
-    { "propertyName": "Body", "systemName": "body", "type": "text", "autoSystem": false, "description": "Full text content — email body, call transcript, meeting notes, message body. Kept as-is for re-extraction. For call or meeting transcripts, when extracting, capture: pain points, objections raised, buying signals, competitor mentions, next steps agreed, timeline indicators, and overall deal sentiment." },
+    { "propertyName": "Body", "systemName": "body", "type": "text", "autoSystem": false, "description": "Full text content — email body, call transcript, meeting notes, message body. Kept as-is for re-extraction." },
     { "propertyName": "Body Preview", "systemName": "body_preview", "type": "text", "autoSystem": true, "description": "First 200 characters of body, for quick scanning in lists." },
+    { "propertyName": "Transcript", "systemName": "transcript", "type": "text", "autoSystem": false, "description": "Full call or meeting transcript. When extracting, capture: pain points, objections raised, buying signals, competitor mentions, next steps agreed, timeline indicators, and overall deal sentiment." },
 
     { "propertyName": "Contact Email", "systemName": "contact_email", "type": "text", "autoSystem": false, "description": "Primary contact email this conversation is associated with." },
     { "propertyName": "Company Domain", "systemName": "company_domain", "type": "text", "autoSystem": false, "description": "Company domain when no specific contact is identified." },
@@ -19,6 +20,7 @@
     { "propertyName": "Recipients", "systemName": "recipients", "type": "array", "autoSystem": false, "description": "List of recipient identifiers (emails for email, phone numbers for SMS, etc.)." },
 
     { "propertyName": "Sent At", "systemName": "sent_at", "type": "date", "autoSystem": false, "description": "When the conversation occurred in the source system." },
+    { "propertyName": "Call Date", "systemName": "call_date", "type": "date", "autoSystem": false, "description": "Date of the call or meeting, written verbatim (no AI) from the source row's sent_at during bulk transcript import." },
     { "propertyName": "Duration Seconds", "systemName": "duration_seconds", "type": "number", "autoSystem": false, "description": "Length in seconds for calls and meetings." },
 
     { "propertyName": "Status", "systemName": "status", "type": "options", "autoSystem": false, "options": ["sent", "delivered", "opened", "clicked", "replied", "bounced", "scheduled", "completed", "no-show", "cancelled"], "description": "Engagement state." },
