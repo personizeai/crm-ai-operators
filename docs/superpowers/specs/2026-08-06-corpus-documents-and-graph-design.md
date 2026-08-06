@@ -169,7 +169,7 @@ Versioning a forked pattern library creates exactly the "two designs" problem to
 
 | Level | Name | Shape | Operations |
 |---|---|---|---|
-| **1** | Records | properties + atoms | all 30 today — **unchanged** |
+| **1** | Records | properties + atoms | all 29 today — **unchanged** |
 | **2** | Documents | corpus → encounter → dossier | `ingest.corpus`, `brief.roll-up-account`, 2 retrofits |
 | **3** | Graph | relationship intelligence | 2 `graph.*` operations + a graph section on `report.pipeline-health` |
 
@@ -216,7 +216,7 @@ Verified against `README.md`. These must not change, and nothing in this spec ch
 
 Three managed exceptions:
 
-1. **Operation counts in prose.** README states "29 operations" in three places; the registry already holds 30, so this is pre-existing drift and any recorded material quoting it is already stale. Fix: replace hardcoded counts with a pointer to `operation:list`, and never reintroduce a number.
+1. **Operation counts in prose.** README states "29 operations" in three places. That is currently accurate (`OPERATION_NAMES.length === 29`). It stops being accurate the moment this work lands, and any onboarding material recorded against the number goes stale with it. Fix: replace hardcoded counts with a pointer to `operation:list`, and never reintroduce a number.
 2. **`setup.apply` does more, silently.** It already applies doc-types, tags, and graph-relations without the README mentioning them; this spec adds graph-rules. Same command, same output shape, more lines. Additive.
 3. **New properties stay Personize-side.** Design rule: **Level 2 and 3 projections must not add CRM writeback fields by default.** The 22-field table stays at 22, and no `personize_*` property appears in a customer's CRM without an explicit opt-in.
 
@@ -514,9 +514,9 @@ Collections and document types must be co-designed within a pack — section nam
 | **Enhanced** | `report.pipeline-health` | gains a graph section when L3 is present |
 | **API-modernised only** | `sync.call-transcripts-bulk` | v1 → v1.1; shape unchanged; half of the comparison |
 | **Deferred** | `report.win-loss`, `generate.outreach-sequence`, `generate.meeting-brief`, `analyze.call-summary` | same argument, more surface |
-| **Untouched** | the remaining 22 | out of scope |
+| **Untouched** | the remaining 21 | out of scope |
 
-Registry goes from 30 to **34** operations. Two candidates were cut on merit — `graph.find-warm-path` (empty on a fresh install) and `graph.coverage-score` (folded into `report.pipeline-health`) — not to hit a number.
+Registry goes from 29 to **33** operations. Two candidates were cut on merit — `graph.find-warm-path` (empty on a fresh install) and `graph.coverage-score` (folded into `report.pipeline-health`) — not to hit a number.
 
 Every operation today is **record-scoped** — hand it a contact, do a thing. The `graph.*` operations are the first **neighbourhood-scoped** ones. That is the one-sentence case for the graph, and the docs should say it.
 

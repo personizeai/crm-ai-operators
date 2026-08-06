@@ -316,7 +316,7 @@ shape is unit-testable without a live org."
 
 ### Task 2: Add `level` and `supersedes` operation metadata
 
-Pure metadata. Both fields are optional and every existing operation keeps its current behaviour — `level` defaults to `1`, which is what all 30 operations already are.
+Pure metadata. Both fields are optional and every existing operation keeps its current behaviour — `level` defaults to `1`, which is what every existing operation already is.
 
 This follows the repo's locked architectural decision #5 (*operations declare metadata so AI agents can reason about them*) rather than introducing a new concept.
 
@@ -527,7 +527,7 @@ npm test
 npm run typecheck
 ```
 
-Expected: every line prefixed `L1`, 30 operations listed, all tests pass.
+Expected: every line prefixed `L1`, every registered operation listed, all tests pass.
 
 - [ ] **Step 10: Commit**
 
@@ -542,7 +542,7 @@ pace without forking the design: levels compose and L1 is never deprecated.
 supersedes lets a higher-level operation declare which lower-level one it
 replaces, so adopting a level cannot cause double-writes.
 
-Both fields are optional; all 30 existing operations are level 1 and behave
+Both fields are optional; every existing operation is level 1 and behave
 identically. A registry test asserts that invariant so it cannot drift."
 ```
 
@@ -550,7 +550,9 @@ identically. A registry test asserts that invariant so it cannot drift."
 
 ### Task 3: Fix documentation drift and document the level model
 
-Two live bugs and one new doc. `README.md` claims **29 operations** in three places while the registry holds **30** — so any recorded onboarding material quoting that number is already stale. The fix is not to update the number; it is to stop printing numbers.
+One fragility and one new doc. `README.md` states **29 operations** in three places. That count is **currently correct** (verified: `OPERATION_NAMES.length === 29`) — an earlier draft of this plan claimed it had drifted to 30, which was a miscount.
+
+The change is still worth making, for a forward-looking reason rather than a corrective one: later phases add operations, so every hardcoded count becomes wrong the moment they land — including in onboarding material recorded against it. The fix is to stop printing numbers, not to maintain them.
 
 **Files:**
 - Modify: `README.md:55`, `README.md:105`, `README.md:433`
