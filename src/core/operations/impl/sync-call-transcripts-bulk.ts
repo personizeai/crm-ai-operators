@@ -29,9 +29,47 @@ import { client } from "../../config.js";
 import { compileFilter, parseFilterInput, type Filter } from "../../lib/filter.js";
 import { logger } from "../../lib/logger.js";
 import type { OperationEntry } from "../types.js";
+import type { ImportRequest } from "@personize/sdk";
 
 const BULK_MIN_RECORDS = 25;
 const PROCESSOR_TAG = "sync.call-transcripts-bulk";
+
+/** One eligible corpus row, after filtering. */
+export interface CorpusRow {
+  contact_email: string;
+  company_domain: string;
+  transcript: string;
+  sent_at: string;
+  conversation_id: string;
+}
+
+/**
+ * Build the v1.1 `/memory/import` request. Pure — no I/O — so the payload shape
+ * is unit-testable without a live org.
+ *
+ * v1.1 replaces v1's `mapping.properties` object with a `propertyMappings`
+ * array, renames `extractMemories` to `extract`, and moves `tier`/`dryRun`
+ * under `options`. Identity resolves from the mapping that targets `email`.
+ */
+export function buildImportRequest(rows: CorpusRow[]): ImportRequest {
+  return {
+    source: "crm-ai-operators",
+    mapping: {
+      entityType: "contact",
+      propertyMappings: [
+        // Identity. Not extracted — it is a key, not prose.
+        { source: "contact_email", target: { propertyName: "email" }, extract: false },
+        // The corpus. `extract: true` is what produces memories and vectors.
+        { source: "transcript", target: { propertyName: "transcript" }, extract: true },
+        // Structured — stored verbatim, no AI.
+        { source: "sent_at", target: { propertyName: "call_date" }, extract: false },
+        { source: "conversation_id", target: { propertyName: "conversation_id" }, extract: false },
+      ],
+    },
+    rows: rows as unknown as ImportRequest["rows"],
+    options: { tier: "pro" },
+  };
+}
 
 // Default filter: call conversations not yet summarized.
 // Adjust this filter per your CRM's data shape.
@@ -104,7 +142,7 @@ export const syncCallTranscriptsBulk: OperationEntry = {
     }
 
     // Filter rows: must have at least one entity identifier + non-empty transcript
-    const rows = records
+    const rows: CorpusRow[] = records
       .filter((r) => (r.contact_email || r.company_domain) && r.body && r.body.trim().length > 50)
       .map((r) => ({
         contact_email: r.contact_email ?? "",
@@ -151,45 +189,20 @@ export const syncCallTranscriptsBulk: OperationEntry = {
     }
 
     // Submit the batch to Personize.
-    // client.memory.memorizeBatch() hits POST /api/v1/batch-memorize and returns 202 immediately.
-    // The `mapping` tells Personize which field is the entity identifier and which fields to
-    // extract AI memories from (extractMemories: true) vs write as structured properties (false).
+    // client.v1_1.memory.import() hits POST /api/v1.1/memory/import and returns 202 immediately.
+    // The `mapping.propertyMappings` tells Personize which field is the entity identifier and
+    // which fields to extract AI memories from (extract: true) vs write as structured properties
+    // (false). The extraction steer that used to live in `extractionPrompt` now lives on the
+    // conversations collection's transcript-carrying property description (v1.1 has no
+    // top-level extractionPrompt) — see manifests/core/collections/conversations.json.
     let batchResult: any;
     try {
-      batchResult = await (client as any).memory.memorizeBatch({
-        source: "crm-ai-operators",
-        tier: "pro",
-        // extractionPrompt guides what the AI focuses on when reading each transcript.
-        extractionPrompt:
-          "Extract from this sales call or meeting: pain points, objections raised, buying signals, " +
-          "competitor mentions, next steps agreed, timeline indicators, and overall deal sentiment. " +
-          "Max 500 chars.",
-        mapping: {
-          entityType: "contact",
-          // "contact_email" is the field name in each row that holds the contact email.
-          // Personize uses this to anchor extracted memories to the right contact record.
-          email: "contact_email",
-          properties: {
-            // transcript → AI extraction: memories are extracted and stored per contact.
-            transcript: {
-              sourceField: "transcript",
-              extractMemories: true,
-              collectionName: "Conversations",
-            },
-            // sent_at → structured write only: no AI, just set the date field.
-            call_date: {
-              sourceField: "sent_at",
-              extractMemories: false,
-            },
-          },
-        },
-        rows,
-        dryRun: false,  // already guarded above
-        chunkSize: 50,  // Personize processes rows in chunks of this size
-      });
+      const request = buildImportRequest(rows);
+      request.options = { ...request.options, mode: executionMode === "bulk" ? "bulk" : "async" };
+      batchResult = await (client as any).v1_1.memory.import(request);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      logger.error("sync.call-transcripts-bulk: memorizeBatch failed", { error: msg });
+      logger.error("sync.call-transcripts-bulk: v1.1 import failed", { error: msg });
       return {
         ok: false,
         runId: context.runId,

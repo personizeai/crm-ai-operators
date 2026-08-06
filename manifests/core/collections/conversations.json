@@ -10,7 +10,7 @@
     { "propertyName": "Type", "systemName": "type", "type": "options", "autoSystem": false, "options": ["email", "call", "meeting", "linkedin", "sms", "chat", "form", "note", "other"], "description": "Channel/medium of the conversation." },
     { "propertyName": "Direction", "systemName": "direction", "type": "options", "autoSystem": false, "options": ["inbound", "outbound", "internal"], "description": "Who initiated the conversation." },
     { "propertyName": "Subject", "systemName": "subject", "type": "text", "autoSystem": false, "description": "Subject line for emails; topic for calls; title for meetings." },
-    { "propertyName": "Body", "systemName": "body", "type": "text", "autoSystem": false, "description": "Full text content — email body, call transcript, meeting notes, message body. Kept as-is for re-extraction." },
+    { "propertyName": "Body", "systemName": "body", "type": "text", "autoSystem": false, "description": "Full text content — email body, call transcript, meeting notes, message body. Kept as-is for re-extraction. For call or meeting transcripts, when extracting, capture: pain points, objections raised, buying signals, competitor mentions, next steps agreed, timeline indicators, and overall deal sentiment." },
     { "propertyName": "Body Preview", "systemName": "body_preview", "type": "text", "autoSystem": true, "description": "First 200 characters of body, for quick scanning in lists." },
 
     { "propertyName": "Contact Email", "systemName": "contact_email", "type": "text", "autoSystem": false, "description": "Primary contact email this conversation is associated with." },

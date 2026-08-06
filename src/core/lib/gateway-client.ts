@@ -14,7 +14,10 @@ import { logger } from "./logger.js";
 //   client.memory.upsert(payload)       -> POST /memory/save      (structured, authoritative properties)
 //   client.memory.update(...)           -> (arrayPush unsupported on gateway; throws → caller fails soft)
 //   client.memory.retrieve({...})       -> POST /memory/retrieve  (config/record read)
-//   client.memory.memorizeBatch({...})  -> POST /memory/import    (async → jobId)
+//   client.memory.import({...})         -> POST /memory/import    (async → jobId)
+//   client.memory.memorizeBatch({...})  -> @deprecated alias of client.memory.import, kept for
+//                                          existing Personize Private callers
+//   client.v1_1.memory.import({...})    -> same as client.memory.import (current call site)
 //   client.collections.list()           -> GET  /collections
 //   client.context.retrieve({...})      -> POST /memory/retrieve  (recordless → governance docs)
 //   client.ai.prompt(opts)              -> POST /prompt
@@ -171,14 +174,36 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
         }
       },
 
-      // Bulk memorize → gateway async import. Returns a jobId we surface as eventId.
-      async memorizeBatch(payload: any) {
+      // Bulk import → gateway async import. Returns a jobId we surface as eventId.
+      async import(payload: any) {
         const resp = await http.post("/memory/import", {
           rows: payload?.rows ?? [],
           mapping: payload?.mapping,
         });
         const jobId = resp?.jobId ?? resp?.data?.jobId ?? "unknown";
         return { data: { eventId: jobId, trackingId: jobId } };
+      },
+
+      /** @deprecated v1 name. Kept so existing private-mode callers keep working. */
+      async memorizeBatch(payload: any) {
+        return this.import(payload);
+      },
+    },
+
+    // ---- v1.1 surface (structurally routed to the same gateway endpoints) --
+    // sync.call-transcripts-bulk calls client.v1_1.memory.import(...) directly
+    // (the v1.1 SDK method name), so the shim must expose that path too. It
+    // delegates to the same /memory/import call as client.memory.import above.
+    v1_1: {
+      memory: {
+        async import(payload: any) {
+          const resp = await http.post("/memory/import", {
+            rows: payload?.rows ?? [],
+            mapping: payload?.mapping,
+          });
+          const jobId = resp?.jobId ?? resp?.data?.jobId ?? "unknown";
+          return { data: { eventId: jobId, trackingId: jobId } };
+        },
       },
     },
 
