@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { OPERATION_NAMES, OPERATIONS } from "../core/operations/registry.js";
+import { levelOf } from "../core/operations/types.js";
 import { runOperation } from "../core/runtime/operation-runner.js";
 import { getOrchestratorConfig, setOrchestratorStatus } from "../core/engine/orchestrator.js";
 import { retrieveRecords } from "../core/lib/recall.js";
@@ -32,7 +33,7 @@ function canWrite(): boolean {
 
 server.tool(
   "operation_list",
-  "List CRM Agent Operating System operations available in this repo.",
+  "List CRM Agent Operating System operations available in this repo. `level` is the capability level: 1 = records (properties + memories), 2 = documents, 3 = graph. Higher levels are additive — level 1 operations are never deprecated.",
   {},
   async () => ({
     content: [{
@@ -40,8 +41,10 @@ server.tool(
       text: JSON.stringify(
         OPERATION_NAMES.map((name) => ({
           name,
+          level: levelOf(OPERATIONS[name]),
           mode: OPERATIONS[name].mode,
           description: OPERATIONS[name].description,
+          ...(OPERATIONS[name].supersedes ? { supersedes: OPERATIONS[name].supersedes } : {}),
         })),
         null,
         2,

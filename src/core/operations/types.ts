@@ -67,6 +67,14 @@ export interface SkipIfRule {
   in_states?: string[];
 }
 
+/**
+ * Capability level. Levels compose — a higher level never deprecates a lower
+ * one. Level 1 is the records model (properties + atomic memories) that every
+ * fork already has; 2 adds documents; 3 adds the relationship graph. A fork
+ * adopts levels at its own pace, so nothing may assume a level above 1.
+ */
+export type OperationLevel = 1 | 2 | 3;
+
 export interface OperationEntry {
   name: string;
   mode: OperationMode;
@@ -84,6 +92,20 @@ export interface OperationEntry {
    * (hosted vs Personize Private) lacks one. Absent = runs on any backend.
    */
   requires?: string[];
+  /** Capability level. Absent means 1 — the records model every fork has. */
+  level?: OperationLevel;
+  /**
+   * Operations this one replaces when both are available. The dispatcher skips
+   * a superseded operation for a record type when its superseding operation is
+   * configured, so a fork that adopts a higher level does not double-write.
+   * Superseded operations remain runnable on their own and are never deprecated.
+   */
+  supersedes?: string[];
   skip_if?: SkipIfRule;
   run(input: unknown, context: OperationContext): Promise<OperationResult>;
+}
+
+/** An operation's level, defaulting to 1 when undeclared. */
+export function levelOf(entry: OperationEntry): OperationLevel {
+  return entry.level ?? 1;
 }

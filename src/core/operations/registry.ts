@@ -90,3 +90,8 @@ export function unavailableOperations(hasCapability: (cap: string) => boolean): 
     .map((op) => op.name)
     .sort();
 }
+
+/** Names of operations that declare `name` in their `supersedes` list. */
+export function supersededBy(name: string): string[] {
+  return OPERATION_NAMES.filter((n) => (OPERATIONS[n].supersedes ?? []).includes(name));
+}
