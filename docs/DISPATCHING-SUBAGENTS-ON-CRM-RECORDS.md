@@ -1273,4 +1273,4 @@ When upgrading an existing operation:
 - [CAPABILITY-MENU.md](CAPABILITY-MENU.md) — the operations a subagent can run on a record
 - [`src/core/lib/ai.ts`](../src/core/lib/ai.ts) — `aiPrompt` (single-shot) and `aiSubagent` (autonomous) wrappers
 - [`src/core/lib/persist.ts`](../src/core/lib/persist.ts) — `setProperty`/`saveRecords` → `memory.upsert` writeback to `personize_*`
-- [`src/core/operations/impl/`](../src/core/operations/impl/) — 26 current operations (candidates for multi-step subagent runs)
+- [`src/core/operations/impl/`](../src/core/operations/impl/) — the current operations (candidates for multi-step subagent runs)

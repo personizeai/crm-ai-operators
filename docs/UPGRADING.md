@@ -26,13 +26,19 @@ Levels compose. Adopting L2 changes nothing about your L1 operations.
 
 ## Adopting a level
 
-Levels are provisioned from manifests, not code. Applying one is the setup
-command you already use:
+Levels are provisioned from manifests, not code. Once implemented, adopting
+one will be the setup command you already use:
 
 ```bash
 crm-agent setup diff  --level 2   # what this org is missing
 crm-agent setup apply --level 2   # provision it
 ```
+
+**Not implemented yet.** The `--level` flag lands with the document layer
+(Component 1). Until then, running either command above exits with a Node
+argument-parsing error (`ERR_PARSE_ARGS_UNKNOWN_OPTION`) and a raw stack
+trace, not a helpful message — that is a known gap, not something broken in
+your fork.
 
 `setup diff --level` reports the doc types, tags, and relation types the level
 requires that this org lacks. It changes nothing.

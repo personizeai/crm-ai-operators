@@ -94,12 +94,10 @@
 
 ## Status summary
 
-| Status | Count |
-|--------|-------|
-| live | 29 |
-| scaffold | 0 |
-| idea | 0 |
-| **Total** | **29** |
+Every operation's status (`live`, `scaffold`, or `idea`) is listed per-row in
+the tables above. For current counts by status, run `npm run operation:list`
+(or `operation_list` via MCP) — it reflects the registry as it stands, not a
+number that goes stale as operations are added.
 
 ---
 

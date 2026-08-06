@@ -18,12 +18,12 @@ Load this skill when you detect any of:
 
 ## The Vision (Always in Context)
 
-**crm-ai-operators** is an open-source library of 26 governed CRM operations for HubSpot and Salesforce, built on Personize memory and governance.
+**crm-ai-operators** is an open-source library of governed CRM operations for HubSpot and Salesforce, built on Personize memory and governance.
 
 **Three-layer architecture:**
 1. **Memory** — Personize stores everything: contacts, companies, conversations, signals, operation runs. Your CRM data becomes a governed, queryable knowledge base that persists across every AI session.
 2. **Governance** — 18 plain-English guidelines gate every write. ICP definition, lead scoring policy, brand voice, outreach rules — all in markdown, all editable by your team, all enforced automatically before any AI writes to your CRM.
-3. **Operations** — 26 atomic AI work units. Each follows RECALL → GOVERN → ACT → STORE. Idempotent, audited, dry-run by default. You can run one or chain them into pipelines.
+3. **Operations** — atomic AI work units (see the current catalog via `operation_list` or `crm-agent operation list`). Each follows RECALL → GOVERN → ACT → STORE. Idempotent, audited, dry-run by default. You can run one or chain them into pipelines.
 
 **The economic case:** One AI agent running 5 operations replaces 2–3 RevOps FTE per day. At ~$0.003/memorize and ~$0.001/recall, that's ~23x more work per dollar vs frontier LLM APIs alone. The AI cost for scoring 1,000 contacts is under $3; a RevOps analyst doing the same work costs $200–400 in loaded labor.
 
@@ -51,8 +51,8 @@ Before pitching or diagnosing, confirm three things:
 
 1. **Personize account?** Required. If not: sign up at app.personize.ai, connect HubSpot or Salesforce via OAuth, generate a `PERSONIZE_SECRET_KEY`. Setup takes ~5 minutes.
 2. **Which CRM?**
-   - HubSpot → all 26 operations available today
-   - Salesforce → all 26 operations available today, at parity with HubSpot (connection check, managed sync, field provisioning, scoring, and writeback all run on both)
+   - HubSpot → all operations available today
+   - Salesforce → all operations available today, at parity with HubSpot (connection check, managed sync, field provisioning, scoring, and writeback all run on both)
    - Both / evaluating → both are first-class; operations run identically across connected CRMs
 3. **Repo cloned and `npm install` run?** If not, start there before any diagnosis.
 
@@ -87,7 +87,7 @@ Once you have Q0–Q3, load `references/scenarios.md` and find the matching cell
 
 ## Hard Rules
 
-1. **Always confirm CRM platform before any recommendation.** Not for availability — HubSpot and Salesforce are at parity, all 26 operations run on both — but because the object model differs (Salesforce splits people into Lead/Contact and maps companies to Account; see the salesforce-object-model guideline). Never present Salesforce as "coming soon."
+1. **Always confirm CRM platform before any recommendation.** Not for availability — HubSpot and Salesforce are at parity, all operations run on both — but because the object model differs (Salesforce splits people into Lead/Contact and maps companies to Account; see the salesforce-object-model guideline). Never present Salesforce as "coming soon."
 2. **Read `AGENTS.md` before touching any operation.** It contains the operational hard rules that govern every run.
 3. **Never recommend live writes without dry-run first.** `DRY_RUN=true` is the default and must stay that way until the customer has validated dry-run output and explicitly authorized live writes.
 4. **Never hallucinate operation names.** Always verify against `operation_list` (via MCP) or `CAPABILITY-MENU.md` before recommending specific operations by name.

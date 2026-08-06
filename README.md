@@ -56,11 +56,13 @@ A catalog of **operations** — patterns, prompts, workflows, and scripts — th
 
 Organized into three capability tiers:
 
-| Tier | What it means | Count |
-|------|--------------|-------|
-| `live` | Tested, production-ready | 29 |
-| `scaffold` | Structure + spec, agent can fill in | 0 |
-| `idea` | Description only, agent can build | 0 |
+| Tier | What it means |
+|------|--------------|
+| `live` | Tested, production-ready |
+| `scaffold` | Structure + spec, agent can fill in |
+| `idea` | Description only, agent can build |
+
+See how many operations are in each tier today with `npm run operation:list`.
 
 The agent reads this repo. Discovers what's possible. Extends it. Your team ships the operations that matter to your business in hours, not quarters.
 

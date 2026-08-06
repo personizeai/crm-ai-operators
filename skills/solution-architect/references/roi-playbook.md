@@ -145,7 +145,7 @@ Reference for the pitch phase. Contains stakeholder-specific pitches, verified R
 | Dimension | crm-ai-operators | Custom build |
 |-----------|-----------------|-------------|
 | Time to first value | 20 minutes (dry-run) | 6–12 months |
-| Operations library | 26 operations, maintained | Build from scratch |
+| Operations library | Full catalog, maintained (see `operation:list`) | Build from scratch |
 | Governance layer | 18 guidelines, ready | Build from scratch |
 | Memory substrate | Personize, production-ready | Build from scratch |
 | CRM adapters | HubSpot and Salesforce, both live | Build from scratch |
@@ -169,7 +169,7 @@ Reference for the pitch phase. Contains stakeholder-specific pitches, verified R
 This demo runs entirely in dry-run mode. Nothing is written to the CRM.
 
 **Step 1 — Show the catalog (2 min)**
-Open `CAPABILITY-MENU.md` in the repo. Walk through the 26 operations grouped by namespace. Point out: 24 live, 2 scaffold. Show the status column.
+Open `CAPABILITY-MENU.md` in the repo. Walk through the operations grouped by namespace. Show the status column, and run `npm run operation:list` to point out the current live/scaffold split.
 
 **Step 2 — Show the governance layer (3 min)**
 Open `manifests/core/guidelines/icp-definition.md`. Show that the ICP scoring criteria are plain English, editable by the RevOps team. Say: "This is what governs every AI score. Your team controls it."
