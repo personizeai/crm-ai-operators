@@ -61,6 +61,35 @@ describe("governance failures are loud", () => {
     });
   });
 
+  // Captured from a live 0.6.11 gateway: a recordless /memory/retrieve returns the
+  // unified envelope, in which `documents` is an OBJECT with must/supplementary
+  // arrays — not the flat array the shim originally assumed. Reading it as an
+  // array yields zero guidelines on a perfectly healthy 200.
+  test("context.retrieve reads the unified envelope's documents object", async () => {
+    const unified = async () =>
+      ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            record: { id: "unresolved", type: "unknown", resolutionState: "unresolved" },
+            memories: { tier1: [], coverage: { tier1: 0 } },
+            documents: {
+              must: [{ name: "icp-definition", content: "Our ICP is mid-market B2B SaaS." }],
+              supplementary: [{ name: "brand-voice", content: "Warm, direct, no hype." }],
+              relatedNotIncluded: [],
+            },
+            graph: { neighbors: [] },
+          }),
+      }) as any;
+
+    await withFetch(unified, async () => {
+      const res = await client().context.retrieve({ contextNames: ["icp-definition"] });
+      const values = res.data.map((d: { value: string }) => d.value);
+      assert.deepEqual(values, ["Our ICP is mid-market B2B SaaS.", "Warm, direct, no hype."]);
+    });
+  });
+
   test("an org with genuinely no guidelines still reads as an empty list", async () => {
     const empty = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: [] }) }) as any;
     await withFetch(empty, async () => {

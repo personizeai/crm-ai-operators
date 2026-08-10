@@ -233,8 +233,18 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
           });
           throw error;
         });
+        // A recordless /memory/retrieve returns the unified envelope, where
+        // `documents` is an object of ranked buckets — verified against a live
+        // 0.6.11 gateway:
+        //   { must: [...], supplementary: [...], relatedNotIncluded: [...] }
+        // Treating that object as an array silently yields zero guidelines on a
+        // healthy 200, so flatten the buckets that carry content. `relatedNotIncluded`
+        // is deliberately skipped: the gateway lists those as *not* retrieved.
         const docs = resp?.documents ?? resp?.data ?? [];
-        const items = (Array.isArray(docs) ? docs : [docs])
+        const flattened = Array.isArray(docs)
+          ? docs
+          : [...(docs?.must ?? []), ...(docs?.supplementary ?? [])];
+        const items = flattened
           .map((d: any) => ({ value: d?.content ?? d?.body ?? d?.value }))
           .filter((d: any) => typeof d.value === "string");
         return { data: items };
