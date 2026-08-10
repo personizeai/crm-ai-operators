@@ -244,8 +244,14 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
         const flattened = Array.isArray(docs)
           ? docs
           : [...(docs?.must ?? []), ...(docs?.supplementary ?? [])];
+        // Carry the document's identity through, not just its body: governance
+        // prefers an exact name/slug hit over whatever the router ranked first.
         const items = flattened
-          .map((d: any) => ({ value: d?.content ?? d?.body ?? d?.value }))
+          .map((d: any) => ({
+            name: d?.name ?? d?.title,
+            slug: d?.slug,
+            value: d?.content ?? d?.body ?? d?.value,
+          }))
           .filter((d: any) => typeof d.value === "string");
         return { data: items };
       },
