@@ -293,6 +293,50 @@ describe("direct Salesforce client", () => {
   });
 });
 
+// Gateway 0.6.12 accepts properties-only saves (no `content`), but it still
+// reports success:false when it stored the row and could not embed it. persist.ts
+// treats a resolved upsert as "written", so the shim must not fabricate success.
+describe("memory.upsert honours the gateway's own verdict", () => {
+  const client = () => createGatewayClient({ baseUrl: "http://gw.local", apiKey: "k" });
+  const item = { type: "contact", email: "ada@acme.com", properties: { ai_score: 73 } };
+
+  test("a save the gateway reports as failed is surfaced, not swallowed", async () => {
+    const failed = async () =>
+      ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            success: false,
+            recordId: "REC#abc",
+            propertiesExtracted: 2,
+            errors: ["embedding_failed: stored the memory but could not embed it"],
+          }),
+      }) as any;
+
+    await withFetch(failed, async () => {
+      await assert.rejects(() => client().memory.upsert(item), /embedding_failed/);
+    });
+  });
+
+  test("a clean save resolves", async () => {
+    const okSave = async () =>
+      ({ ok: true, status: 200, text: async () => JSON.stringify({ success: true, recordId: "REC#abc" }) }) as any;
+    await withFetch(okSave, async () => {
+      const res = await client().memory.upsert(item);
+      assert.equal(res.success, true);
+    });
+  });
+
+  test("a response without a success field is not treated as a failure", async () => {
+    const legacy = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ recordId: "REC#abc" }) }) as any;
+    await withFetch(legacy, async () => {
+      const res = await client().memory.upsert(item);
+      assert.equal(res.success, true);
+    });
+  });
+});
+
 describe("resolveDirectCredentials", () => {
   test("HubSpot needs only its private-app token", () => {
     const creds = resolveDirectCredentials("hubspot", { HUBSPOT_PRIVATE_APP_TOKEN: "pat-na1-x" });

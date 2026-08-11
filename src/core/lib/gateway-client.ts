@@ -146,9 +146,23 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
           // collection (persist.ts resolves collectionId, else collectionName).
           if (item.collectionId) body.collectionId = item.collectionId;
           if (item.collectionName) body.collectionName = item.collectionName;
-          // Gateway extracts per-collection; a properties-only save writes them
-          // authoritatively. No content = no extraction, which is what we want here.
-          await http.post("/memory/save", body);
+          // Gateway 0.6.12+ accepts a properties-only save (no `content`): it
+          // waives the content gate, resolves identity, and writes the caller's
+          // properties authoritatively with extraction skipped. On 0.6.11 and
+          // earlier this 400s with "content is required" — private mode needs
+          // >= 0.6.12 for property writes.
+          const resp = await http.post("/memory/save", body);
+
+          // The gateway can answer 200 and still report the save as failed — e.g.
+          // it stored the row but could not embed it, so semantic retrieval would
+          // miss it. persist.ts treats a resolved upsert as written, so a false
+          // verdict has to become an exception rather than a silent success.
+          if (resp?.success === false) {
+            const detail = Array.isArray(resp?.errors) && resp.errors.length
+              ? resp.errors.join("; ")
+              : "gateway reported success:false with no error detail";
+            throw new Error(`Gateway /memory/save reported failure for ${item.type ?? "record"}: ${detail}`);
+          }
         }
         return { success: true };
       },
