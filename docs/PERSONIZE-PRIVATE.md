@@ -33,17 +33,29 @@ PERSONIZE_GATEWAY_KEY=your-gateway-bearer   # the GATEWAY_API_KEY you configured
 
 `PERSONIZE_SECRET_KEY` is not used in private mode. `DRY_RUN=true` still applies.
 
-**Minimum gateway version: 0.6.12.** Property writes (`setProperties`, `saveRecords`,
-the `serverOutputs` fallback) send a properties-only `/memory/save`, which 0.6.11 and
-earlier reject with `content is required`. Check yours with `GET /version`.
+**Minimum gateway version: 0.6.13** (check with `GET /version`). Property writes
+(`setProperties`, `saveRecords`, the `serverOutputs` fallback) send a properties-only
+`/memory/save`:
 
-**An embedding provider is required, not optional.** A properties-only save skips
-extraction — it needs no completion model — but the gateway still embeds the row, and
-when it cannot it answers HTTP 200 with `success:false` and
-`embedding_failed: stored the memory but could not embed it`. The record lands and is
-readable by identity and by filter, but semantic retrieval will never find it, so the
-shim raises that verdict instead of reporting a write that half-happened. Configure
-`EMBEDDING_MODEL` / `EMBEDDING_BASE_URL` (or an `OPENROUTER_API_KEY` / `OPENAI_API_KEY`).
+- **≤ 0.6.11** rejects it outright with `content is required`.
+- **0.6.12** accepts it, but answers HTTP 200 with `success:false` when it cannot embed
+  the row. The properties land and are readable by identity and by filter, but nothing
+  semantic finds them — so the shim raises that verdict rather than report a write that
+  half-happened. Usable, but only with an embedding provider configured.
+- **0.6.13+** exempts properties-only writes from the embedding verdict; they report
+  `success:true` on a box with no model and no embedding provider at all.
+
+An **embedding provider is still required for everything else** — content saves,
+`/memory/search`, and the semantic document routing that governance depends on. Set
+`EMBEDDING_MODEL` / `EMBEDDING_BASE_URL` (or `OPENROUTER_API_KEY` / `OPENAI_API_KEY`)
+unless you are only writing structured properties.
+
+**Key records on email (contacts) and domain (companies).** Verified on 0.6.13: only
+`email` and `websiteUrl` resolve on retrieve. `phoneNumber` and custom keys
+(`customKeyName`/`customKeyValue`, e.g. a CRM id) save successfully and then return
+`unresolved` on lookup, over both HTTP and MCP. This engine therefore keys on
+email/domain and carries the CRM id as an ordinary `crm_record_id` property, never as
+an identity key — do the same in any operation you add.
 
 ## What works, and what's hosted-only
 
