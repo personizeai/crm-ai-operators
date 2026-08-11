@@ -33,7 +33,7 @@ PERSONIZE_GATEWAY_KEY=your-gateway-bearer   # the GATEWAY_API_KEY you configured
 
 `PERSONIZE_SECRET_KEY` is not used in private mode. `DRY_RUN=true` still applies.
 
-**Minimum gateway version: 0.6.13** (check with `GET /version`). Property writes
+**Minimum gateway version: 0.6.14** (check with `GET /version`). Property writes
 (`setProperties`, `saveRecords`, the `serverOutputs` fallback) send a properties-only
 `/memory/save`:
 
@@ -44,18 +44,27 @@ PERSONIZE_GATEWAY_KEY=your-gateway-bearer   # the GATEWAY_API_KEY you configured
   half-happened. Usable, but only with an embedding provider configured.
 - **0.6.13+** exempts properties-only writes from the embedding verdict; they report
   `success:true` on a box with no model and no embedding provider at all.
+- **0.6.14** additionally fixes identity lookups for the non-email/website keys (see
+  below). `0.6.12` and `0.6.13` have since been purged from the registry — published
+  tags are `stable`, `0.6.9`, `0.6.11`, `0.6.14` — so pin `0.6.14`.
 
 An **embedding provider is still required for everything else** — content saves,
 `/memory/search`, and the semantic document routing that governance depends on. Set
 `EMBEDDING_MODEL` / `EMBEDDING_BASE_URL` (or `OPENROUTER_API_KEY` / `OPENAI_API_KEY`)
 unless you are only writing structured properties.
 
-**Key records on email (contacts) and domain (companies).** Verified on 0.6.13: only
-`email` and `websiteUrl` resolve on retrieve. `phoneNumber` and custom keys
-(`customKeyName`/`customKeyValue`, e.g. a CRM id) save successfully and then return
-`unresolved` on lookup, over both HTTP and MCP. This engine therefore keys on
-email/domain and carries the CRM id as an ordinary `crm_record_id` property, never as
-an identity key — do the same in any operation you add.
+**Key records on email (contacts) and domain (companies).** On 0.6.14 every key kind
+round-trips — `email`, `websiteUrl`, `phoneNumber` and custom keys
+(`customKeyName`/`customKeyValue`, e.g. a CRM id) all save and resolve, over HTTP and
+MCP. (On 0.6.11–0.6.13 the non-email/website keys saved successfully and then returned
+`unresolved` on lookup; fixed in 0.6.14.)
+
+This engine still keys contacts on email and companies on domain, and carries the CRM
+id as an ordinary `crm_record_id` property rather than an identity key. Keep it that
+way: one identity kind end to end avoids the record splits described in the private
+playground's F5 finding, and it keeps the engine working against gateways older than
+0.6.14. Custom-key identity is now available if you need it — just don't mix kinds for
+the same record.
 
 ## What works, and what's hosted-only
 
