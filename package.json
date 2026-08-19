@@ -74,10 +74,12 @@
     "@personize/sdk": "^0.18.0",
     "dotenv": "^16.4.0",
     "gray-matter": "^4.0.3",
+    "pg": "^8.23.0",
     "zod": "^3.24.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.0.0",
     "typescript": "^5.5.0"
   }
