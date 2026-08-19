@@ -194,6 +194,18 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
         const jobId = resp?.jobId ?? resp?.data?.jobId ?? "unknown";
         return { data: { eventId: jobId, trackingId: jobId } };
       },
+
+      // Async bulk memorize. `batch: true` is the per-request cost-saving flag.
+      async saveBulk(payload: { items: unknown[]; batch?: boolean }) {
+        const resp = await http.post("/memory/save/bulk", { items: payload.items, batch: payload.batch === true });
+        return { jobId: resp?.jobId, accepted: resp?.accepted ?? 0, deduped: resp?.deduped ?? 0 };
+      },
+
+      // Job status for parked batch rows.
+      async job(jobId: string) {
+        const resp = await http.get(`/memory/jobs/${encodeURIComponent(jobId)}`);
+        return { jobId, status: resp?.status, total: resp?.total ?? 0, done: resp?.done ?? 0, failed: resp?.failed ?? 0 };
+      },
     },
 
     // ---- collections (persist.collectionIndex) ----------------------------
