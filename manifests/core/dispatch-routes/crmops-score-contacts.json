@@ -1,0 +1,19 @@
+{
+  "route_id": "route_crmops_score_contacts",
+  "priority": 20,
+  "name": "crmops-score-contacts",
+  "description": "Score contacts that landed via the crmops interchange tables and have no AI score yet. Not crmops-specific in how it matches records — it uses the same staleness filter as morning-lead-triage — but crmops row events (Task 10) wake a dispatch cycle sooner than the next scheduled tick, so contacts synced in via crmops get scored with lower latency. Disabled by default: enable once your interchange tables are populated (see docs/CRMOPS.md).",
+  "enabled": false,
+  "filter": {
+    "collection": "contact",
+    "where": {
+      "ai_score_updated_at": { "lt": "now-1d" }
+    },
+    "limit": 100
+  },
+  "target_type": "operation",
+  "target_name": "score.lead-quality",
+  "max_per_cycle": 50,
+  "parallel": true,
+  "concurrency": 8
+}
