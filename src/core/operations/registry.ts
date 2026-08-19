@@ -5,6 +5,7 @@ import { setupDiff } from "./impl/setup-diff.js";
 import { crmSyncCore } from "./impl/crm-sync-core.js";
 import { crmSyncOut } from "./impl/crm-sync-out.js";
 import { crmopsSyncOut } from "./impl/crmops-sync-out.js";
+import { crmopsSyncIn } from "./impl/crmops-sync-in.js";
 import { crmopsReapBatches } from "./impl/crmops-reap-batches.js";
 import { crmSyncSchedule } from "./impl/crm-sync-schedule.js";
 import { crmSyncImport } from "./impl/crm-sync-import.js";
@@ -41,6 +42,7 @@ const ALL: OperationEntry[] = [
   crmSyncCore,
   crmSyncOut,
   crmopsSyncOut,
+  crmopsSyncIn,
   crmopsReapBatches,
   crmSyncSchedule,
   crmSyncImport,
