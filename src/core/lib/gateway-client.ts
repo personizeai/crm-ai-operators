@@ -106,6 +106,18 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
       }
     },
 
+    // Gateway-only: GET /version. Hosted's real SDK class has no such method,
+    // so callers must guard with PERSONIZE_MODE === "private" before calling it.
+    async version() {
+      try {
+        const res = await http.get("/version");
+        return { success: true, data: { version: String(res?.version ?? "") } };
+      } catch (error) {
+        logger.warn("gateway.version failed", { error: errMsg(error) });
+        return { success: false, data: undefined };
+      }
+    },
+
     // ---- filtered record query (recall.ts) --------------------------------
     // recall.ts calls client.retrieve({ mode: "filter", filters }) and reads
     // res.records + res.pagination.totalMatched. The gateway wants the filter

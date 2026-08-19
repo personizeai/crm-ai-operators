@@ -7,6 +7,8 @@ import { crmSyncOut } from "./impl/crm-sync-out.js";
 import { crmopsSyncOut } from "./impl/crmops-sync-out.js";
 import { crmopsSyncIn } from "./impl/crmops-sync-in.js";
 import { crmopsReapBatches } from "./impl/crmops-reap-batches.js";
+import { crmopsMigrate } from "./impl/crmops-migrate.js";
+import { crmopsStatus } from "./impl/crmops-status.js";
 import { crmSyncSchedule } from "./impl/crm-sync-schedule.js";
 import { crmSyncImport } from "./impl/crm-sync-import.js";
 import { syncPushProperties } from "./impl/sync-push-properties.js";
@@ -44,6 +46,7 @@ const ALL: OperationEntry[] = [
   crmopsSyncOut,
   crmopsSyncIn,
   crmopsReapBatches,
+  crmopsMigrate,
   crmSyncSchedule,
   crmSyncImport,
   syncPushProperties,
@@ -73,6 +76,7 @@ const ALL: OperationEntry[] = [
   // report
   reportPipelineHealth,
   reportWinLoss,
+  crmopsStatus,
   // optimize
   optimizeReviewRuns,
   optimizeRefineIcp,
