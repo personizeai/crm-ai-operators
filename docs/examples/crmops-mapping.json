@@ -27,9 +27,10 @@
       "pgColumn": "job_title",
       "systemName": "job_title",
       "type": "text",
-      "source": "crm",
-      "writeback": false,
-      "crmFields": { "hubspot": "jobtitle", "salesforce": "Title" }
+      "source": "extracted",
+      "writeback": true,
+      "crmFields": { "hubspot": "jobtitle", "salesforce": "Title" },
+      "note": "matches manifests/core/collections/contacts.json - Personize extracts job_title from `content`, sync-in writes it back into your table, and writeback pushes it to the CRM field above"
     },
     {
       "pgColumn": "ai_score",

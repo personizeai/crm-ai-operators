@@ -242,33 +242,39 @@ deployments running the self-hosted gateway.
 
 ### 1. `deals`, `products`, and `engagements` are keyed wrong
 
-**What it means.** `crmops-sync-out.ts` hard-codes `email` as the identity
-field it hands the gateway —
-`setProperties({ type: entityType, email: recordKey }, properties)` in
-`sync-out`, and `{ entityType, email: recordKey, content, properties }` in
-the memorize-lane bulk item. That's correct for `contacts` and `companies`,
-whose `primaryKeyField` really is an email/domain-shaped identity. It is
-**wrong** for `deals` (`primaryKeyField: "deal_id"`), `products`, and
-`engagements`, whose `record_key` is a CRM id, not an email — the gateway is
+**What it means.** `crmops-sync-out.ts` picks the identity field it hands the
+gateway with `identityFieldFor(entityType)`: `company` → `websiteUrl`,
+everything else → `email`. That is correct for `contacts` (`primaryKeyField:
+"email"`) and for `companies` (`primaryKeyField: "domain"`, sent as
+`websiteUrl` — the same key every other operation in this repo resolves a
+company by; see `act-notify-rep-handoff.ts`, `generate-meeting-brief.ts`,
+`generate-proposal.ts`). It is still **wrong** for `deals` (`primaryKeyField:
+"deal_id"`), `products`, and `engagements`, whose `record_key` is a CRM id,
+not an email — those fall through to the `email` branch, so the gateway is
 being told "this record's identity is the email `<crm-id-string>`," which is
 not a real email and will not resolve the way you'd expect on retrieve.
 
 **How to work around it today.** Don't rely on `sync-out` for
-`deals`/`products`/`engagements` in production yet. If you need them working
-now, `crmops-sync-out.ts` is the only place that needs a per-row branch on
-identity kind, and the `identity_kind` standard column already exists to
-carry that decision — it's populated with the default `'email'` but nothing
-currently reads it. `sync-in`'s record-key matching (`recordKeyOf` in
+`deals`/`products`/`engagements` in production yet. `contacts` and
+`companies` are fine. The `identity_kind` standard column already exists to
+carry a per-row identity decision — it's populated with the default
+`'email'` but nothing currently reads it. `sync-in`'s record-key matching (`recordKeyOf` in
 `src/adapters/crmops/rows.ts`) is already generic over
 `manifest.primaryKeyField`, so a `deals` row already resolves `deal_id`
 correctly on the read side — no change needed there.
 
-**What the real fix looks like.** Branch `sync-out`'s `saveProperties`/`saveBulk`
-item construction on each row's `identity_kind` column: `email`/`websiteUrl`
-records keep the current path; anything else uses the gateway's
-**custom-key identity** — `customKeyName` + `customKeyValue` (the SDK's
-existing `identityFields.customKeyName`/`customKeySource` pattern already
-used elsewhere in this repo, see `src/adapters/personize-sync.ts` and
+**What the real fix looks like.** Extend `identityFieldFor` in
+`crmops-sync-out.ts` into a per-row branch on the `identity_kind` column:
+`email`/`websiteUrl` records keep the current path; anything else uses the
+gateway's **custom-key identity** — `customKeyName` + `customKeyValue`. That
+last part is the reason this is not a one-line change: neither
+`persist.ts`'s `WriteTarget` nor the private-mode gateway shim's
+`memory.upsert` (`src/core/lib/gateway-client.ts`) accepts a custom key
+today — both already support `email` and `websiteUrl` end to end, which is
+why the companies fix was contained. Extending both is the remaining work,
+and it follows the SDK's existing
+`identityFields.customKeyName`/`customKeySource` pattern already used
+elsewhere in this repo (see `src/adapters/personize-sync.ts` and
 `crm-field-map.ts`). This is verified working on **both** save and retrieve
 on gateway `0.6.14` (`docs/PERSONIZE-PRIVATE.md`'s "Key records on email…"
 section documents the same round-trip fix that shipped in `0.6.14`; this

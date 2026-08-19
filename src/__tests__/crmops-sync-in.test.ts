@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { syncInBatch, upsertRowSql, shouldAdvanceWatermark } from "../core/operations/impl/crmops-sync-in.js";
+import { syncInBatch, upsertRowSql, shouldAdvanceWatermark, shapeRecord } from "../core/operations/impl/crmops-sync-in.js";
 
 const manifest = {
   slug: "contacts",
@@ -18,6 +18,15 @@ describe("crmops.sync-in", () => {
     assert.match(sql, /on conflict \(record_key\) do update/i);
     assert.match(sql, /ai_score = excluded\.ai_score/i);
     assert.doesNotMatch(sql, /job_title/, "CRM-owned columns must not appear in the update set");
+  });
+
+  test("insert carries the primary key column so a new row is never NULL-identity", () => {
+    // Without this, a Personize record with no matching PG row inserts with a
+    // NULL email; sync-out then claims it, recordKeyOf returns undefined, and
+    // the row is marked failed forever.
+    const sql = upsertRowSql(manifest, ["ai_score"]);
+    assert.match(sql, /insert into crmops\.contacts \(record_key, origin, email, ai_score\)/i);
+    assert.doesNotMatch(sql, /email = excluded\.email/i, "an existing row's identity must never be overwritten inbound");
   });
 
   test("only AI-derived properties are written back", async () => {
@@ -43,6 +52,62 @@ describe("crmops.sync-in", () => {
     const result = await syncInBatch(manifest, [{ properties: { ai_score: 5 } }], { upsert: async () => undefined });
     assert.equal(result.skipped, 1);
     assert.equal(result.written, 0);
+  });
+
+  test("one failing upsert is isolated - the rest of the batch still lands", async () => {
+    const writes: string[] = [];
+    const result = await syncInBatch(
+      manifest,
+      [
+        { email: "bad@acme.com", properties: { ai_score: 1 } },
+        { email: "good@acme.com", properties: { ai_score: 2 } },
+      ],
+      {
+        upsert: async (recordKey) => {
+          if (recordKey === "bad@acme.com") throw new Error("invalid input syntax for type json");
+          writes.push(recordKey);
+        },
+      },
+    );
+    assert.deepEqual(writes, ["good@acme.com"]);
+    assert.equal(result.failed, 1);
+    assert.equal(result.written, 1);
+  });
+});
+
+describe("crmops.sync-in shapeRecord", () => {
+  test("unwraps the Result/History property envelope", () => {
+    const shaped = shapeRecord({
+      properties: { ai_score: { Result: 91 }, pain_points: { History: [{ Value: ["cost", "latency"] }] } },
+    });
+    assert.equal(shaped.properties.ai_score, 91);
+    assert.deepEqual(shaped.properties.pain_points, ["cost", "latency"]);
+  });
+
+  test("identity living only in crm_keys.websiteUrl still becomes a domain property", () => {
+    // A companies record keyed only by crm_keys.websiteUrl would otherwise never
+    // be matched by recordKeyOf (primaryKeyField "domain") and be skipped silently.
+    const shaped = shapeRecord({ crm_keys: { websiteUrl: "acme.com" }, properties: { ai_score: { Result: 7 } } });
+    assert.equal(shaped.properties.domain, "acme.com");
+    assert.equal(shaped.properties.website_url, "acme.com");
+
+    const companies = { slug: "companies", primaryKeyField: "domain", properties: [
+      { systemName: "domain", type: "text", source: "crm" },
+      { systemName: "ai_score", type: "number", source: "inferred" },
+    ] } as any;
+    const writes: any[] = [];
+    return syncInBatch(companies, [shaped], { upsert: async (k, v) => { writes.push({ k, v }); } }).then(() => {
+      assert.equal(writes.length, 1, "the record must be keyed and written, not skipped");
+      assert.equal(writes[0].k, "acme.com");
+    });
+  });
+
+  test("crm_keys.email aliases onto email without clobbering a real property", () => {
+    assert.equal(shapeRecord({ crm_keys: { email: "a@b.com" } }).properties.email, "a@b.com");
+    assert.equal(
+      shapeRecord({ crm_keys: { email: "alias@b.com" }, properties: { email: { Result: "real@b.com" } } }).properties.email,
+      "real@b.com",
+    );
   });
 });
 

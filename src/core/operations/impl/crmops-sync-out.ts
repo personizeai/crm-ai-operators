@@ -23,6 +23,21 @@ function entityTypeOf(manifest: CollectionManifest): string {
 }
 
 /**
+ * Map a crmops row's identity to the field the gateway/persist.ts expects.
+ * contacts key on email; companies key on websiteUrl (matching every other
+ * operation in this repo — see act-notify-rep-handoff.ts, generate-meeting-
+ * brief.ts, etc., which all resolve companies by websiteUrl, never email).
+ * deals/products/engagements need the gateway's customKeyName/customKeyValue
+ * identity, which neither persist.ts's WriteTarget nor the gateway shim's
+ * memory.upsert support today — NOT fixed here; see docs/CRMOPS.md known
+ * limitation #1, which describes the remaining scope precisely (extending
+ * persist.ts + gateway-client.ts, a separate feature).
+ */
+export function identityFieldFor(entityType: string): "email" | "websiteUrl" {
+  return entityType === "company" ? "websiteUrl" : "email";
+}
+
+/**
  * Write one claimed batch. Dependency-injected so lane selection, skip-unchanged,
  * per-row isolation and bulk failure handling are testable with no database and
  * no gateway.
@@ -34,7 +49,7 @@ export async function syncOutBatch(
 ): Promise<SyncOutResult> {
   const result: SyncOutResult = { written: 0, skipped: 0, failed: 0, batched: 0 };
   const entityType = entityTypeOf(manifest);
-  const memorize: Array<{ id: number; hash: string; item: Record<string, unknown> }> = [];
+  const memorize: Array<{ id: number; hash: string; attempts: number; item: Record<string, unknown> }> = [];
 
   for (const row of rows) {
     const id = Number(row.id);
@@ -60,7 +75,13 @@ export async function syncOutBatch(
       memorize.push({
         id,
         hash,
-        item: { entityType, email: recordKey, content: row.content, properties: rowToProperties(manifest, row) },
+        attempts,
+        item: {
+          entityType,
+          [identityFieldFor(entityType)]: recordKey,
+          content: row.content,
+          properties: rowToProperties(manifest, row),
+        },
       });
       continue;
     }
@@ -83,7 +104,7 @@ export async function syncOutBatch(
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       for (const m of memorize) {
-        await deps.markFailed(manifest, m.id, `bulk memorize failed: ${message}`, 1);
+        await deps.markFailed(manifest, m.id, `bulk memorize failed: ${message}`, m.attempts);
         result.failed++;
       }
     }
@@ -134,7 +155,12 @@ export const crmopsSyncOut: OperationEntry = {
       if (rows.length === 0) continue;
       const res = await syncOutBatch(manifest, rows, {
         saveProperties: async ({ recordKey, entityType, properties }) => {
-          await setProperties({ type: entityType, email: recordKey }, properties);
+          // setProperties fails SOFT (returns false, logs) — it never throws. Without
+          // this check a genuinely failed write would take syncOutBatch's success path
+          // and the row would be marked `synced` with a hash matching its content,
+          // making it invisible to the skip-unchanged check forever.
+          const ok = await setProperties({ type: entityType, [identityFieldFor(entityType)]: recordKey }, properties);
+          if (!ok) throw new Error(`setProperties failed for ${entityType} ${recordKey} (see gateway/persist log for detail)`);
           return { recordId: undefined };
         },
         saveBulk: async (items) => {

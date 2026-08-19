@@ -22,16 +22,28 @@ where id in (
 returning *`;
 }
 
+/**
+ * personize_record_id uses coalesce: reap-batches settles a batched row with no
+ * record id to hand back, and a blind `= $2` would wipe an id an earlier
+ * properties-lane write had already recorded.
+ */
 export function completeSql(table: string): string {
   return `update ${table}
-set sync_state = 'synced', personize_record_id = $2, content_hash = $3,
+set sync_state = 'synced', personize_record_id = coalesce($2, personize_record_id), content_hash = $3,
     synced_to_personize_at = now(), last_error = null, next_attempt_at = null
 where id = $1`;
 }
 
+/**
+ * content_hash is cleared on failure. markBatchQueued writes the hash at PARK
+ * time, before the job is known to have succeeded — leaving it in place after a
+ * failure would let the next sync-out recompute the same hash, take the
+ * skip-unchanged branch, and mark the row `synced` with content that never
+ * reached Personize. Clearing it forces a genuine re-send.
+ */
 export function failSql(table: string): string {
   return `update ${table}
-set sync_state = 'failed', last_error = $2,
+set sync_state = 'failed', last_error = $2, content_hash = null,
     next_attempt_at = now() + ($3 || ' seconds')::interval
 where id = $1`;
 }

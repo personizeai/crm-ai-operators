@@ -35,10 +35,20 @@ export function personizeOwned(manifest: CollectionManifest): string[] {
     .map((p) => p.systemName);
 }
 
+/**
+ * Outbound property map: CRM-owned columns only.
+ *
+ * Personize-owned properties (source inferred/extracted) are deliberately
+ * excluded — they are written INTO this table by sync-in, so sending them back
+ * out would push a stale local copy over a fresher Personize-side value. "One
+ * column, one direction of truth, always" (docs/CRMOPS.md) — previously only
+ * enforced inbound by propertiesToRow; now enforced on both sides.
+ */
 export function rowToProperties(manifest: CollectionManifest, row: Record<string, unknown>): Record<string, unknown> {
+  const owned = new Set(personizeOwned(manifest));
   const out: Record<string, unknown> = {};
   for (const p of manifest.properties) {
-    if (METADATA.has(p.systemName)) continue;
+    if (METADATA.has(p.systemName) || owned.has(p.systemName)) continue;
     const value = row[p.systemName];
     if (value !== undefined && value !== null) out[p.systemName] = value;
   }
@@ -54,7 +64,12 @@ export function propertiesToRow(manifest: CollectionManifest, properties: Record
   return out;
 }
 
-/** Business data only — plus `content`, so edited raw text is re-memorized. */
+/**
+ * Business data only — plus `content`, so edited raw text is re-memorized.
+ * Built on rowToProperties, so it covers exactly what sync-out actually sends:
+ * a change to a Personize-owned column does not perturb the hash, because that
+ * column is never sent outbound and so must not trigger a re-send either.
+ */
 export function contentHash(manifest: CollectionManifest, row: Record<string, unknown>): string {
   const props = rowToProperties(manifest, row);
   if (typeof row.content === "string") props.__content = row.content;

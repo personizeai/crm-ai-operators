@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { OPERATIONS } from "../core/operations/registry.js";
-import { syncOutBatch } from "../core/operations/impl/crmops-sync-out.js";
+import { syncOutBatch, identityFieldFor } from "../core/operations/impl/crmops-sync-out.js";
 import { contentHash } from "../adapters/crmops/rows.js";
 
 const manifest = {
@@ -49,7 +49,9 @@ describe("crmops.sync-out", () => {
     const result = await syncOutBatch(manifest, [{ id: 2, email: "grace@acme.com", ai_score: 88, content_hash: "stale", memorize_mode: "auto" }], d);
     assert.equal(calls.bulk.length, 0, "must not spend tokens on a properties-only row");
     assert.equal(calls.properties[0].recordKey, "grace@acme.com");
-    assert.deepEqual(calls.properties[0].properties, { email: "grace@acme.com", ai_score: 88 });
+    // ai_score is Personize-owned (source: inferred) and is deliberately NOT
+    // re-sent outbound — see rows.ts rowToProperties.
+    assert.deepEqual(calls.properties[0].properties, { email: "grace@acme.com" });
     assert.equal(result.written, 1);
   });
 
@@ -106,10 +108,49 @@ describe("crmops.sync-out", () => {
     assert.equal(calls.failed.length, 2);
   });
 
+  test("a repeatedly-failing bulk batch backs off on its real attempts count", async () => {
+    const { calls, deps: d } = deps({ saveBulk: async () => { throw new Error("bulk 503"); } });
+    await syncOutBatch(manifest, [
+      { id: 12, email: "g@acme.com", content: "x", content_hash: "stale", memorize_mode: "auto", attempts: 6 },
+    ], d);
+    assert.equal(calls.failed[0][3], 6, "must use the row's attempts, not a hardcoded 1, or backoff never grows");
+  });
+
   test("a row with no primary key value is failed, not silently dropped", async () => {
     const { calls, deps: d } = deps();
     const result = await syncOutBatch(manifest, [{ id: 11, email: null, ai_score: 9, content_hash: "stale", memorize_mode: "auto" }], d);
     assert.equal(result.failed, 1);
     assert.match(calls.failed[0][2], /primary key|record_key/i);
+  });
+});
+
+describe("crmops.sync-out identity field", () => {
+  const companies = {
+    slug: "companies",
+    primaryKeyField: "domain",
+    crmSync: { entityType: "company" },
+    properties: [
+      { systemName: "domain", type: "text", source: "crm" },
+      { systemName: "industry", type: "text", source: "crm" },
+    ],
+  } as any;
+
+  test("companies key on websiteUrl, contacts on email", () => {
+    // Every other operation in this repo resolves companies by websiteUrl
+    // (act-notify-rep-handoff, generate-meeting-brief, generate-proposal, ...).
+    // Sending a domain as `email` would create a second, unreachable record.
+    assert.equal(identityFieldFor("company"), "websiteUrl");
+    assert.equal(identityFieldFor("contact"), "email");
+  });
+
+  test("the memorize-lane item keys a company by websiteUrl, never email", async () => {
+    const { calls, deps: d } = deps();
+    await syncOutBatch(companies, [
+      { id: 20, domain: "acme.com", industry: "SaaS", content: "Acme is hiring", content_hash: "stale", memorize_mode: "auto" },
+    ], d);
+    const item = calls.bulk[0][0];
+    assert.equal(item.websiteUrl, "acme.com");
+    assert.equal("email" in item, false, "a domain must never be sent as an email");
+    assert.equal(item.entityType, "company");
   });
 });

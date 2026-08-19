@@ -14,8 +14,20 @@ const manifest = {
 } as any;
 
 describe("crmops row mapping", () => {
-  test("outbound sends every non-null mapped property", () => {
+  test("outbound sends every non-null CRM-owned property", () => {
     const props = rowToProperties(manifest, { email: "ada@acme.com", job_title: "CTO", ai_score: null, sync_state: "pending" });
+    assert.deepEqual(props, { email: "ada@acme.com", job_title: "CTO" });
+  });
+
+  test("outbound never re-sends a Personize-owned property back to Personize", () => {
+    // ai_score/buying_stage are written INTO this table by sync-in. Pushing them
+    // back out would overwrite a fresher Personize-side value with a stale local
+    // copy — "one column, one direction of truth, always".
+    const props = rowToProperties(manifest, {
+      email: "ada@acme.com", job_title: "CTO", ai_score: 91, buying_stage: "Evaluation",
+    });
+    assert.equal("ai_score" in props, false, "inferred properties are Personize-owned and must not go outbound");
+    assert.equal("buying_stage" in props, false, "extracted properties are Personize-owned and must not go outbound");
     assert.deepEqual(props, { email: "ada@acme.com", job_title: "CTO" });
   });
 
@@ -53,10 +65,18 @@ describe("crmops row mapping", () => {
   });
 
   test("the hash covers business data and ignores sync metadata", () => {
-    const a = contentHash(manifest, { email: "a@b.com", ai_score: 5, attempts: 1, updated_at: "2026-01-01" });
-    const b = contentHash(manifest, { email: "a@b.com", ai_score: 5, attempts: 99, updated_at: "2026-06-06" });
+    const a = contentHash(manifest, { email: "a@b.com", job_title: "CTO", attempts: 1, updated_at: "2026-01-01" });
+    const b = contentHash(manifest, { email: "a@b.com", job_title: "CTO", attempts: 99, updated_at: "2026-06-06" });
     assert.equal(a, b, "sync metadata must not change the hash");
-    assert.notEqual(a, contentHash(manifest, { email: "a@b.com", ai_score: 6 }));
+    assert.notEqual(a, contentHash(manifest, { email: "a@b.com", job_title: "CEO" }));
+  });
+
+  test("the hash ignores Personize-owned columns, since sync-out never sends them", () => {
+    // sync-in writes ai_score locally; that must not make sync-out think the row
+    // changed and re-send it (it wouldn't send ai_score anyway).
+    const a = contentHash(manifest, { email: "a@b.com", job_title: "CTO", ai_score: 5 });
+    const b = contentHash(manifest, { email: "a@b.com", job_title: "CTO", ai_score: 99 });
+    assert.equal(a, b);
   });
 
   test("the hash covers content, so edited raw text is re-memorized", () => {
