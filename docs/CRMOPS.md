@@ -242,8 +242,8 @@ deployments running the self-hosted gateway.
 
 ### 1. `deals`, `products`, and `engagements` are keyed wrong
 
-**What it means.** `crmops-sync-out.ts` and `crmops-sync-in.ts` both
-hard-code `email` as the identity field they hand the gateway —
+**What it means.** `crmops-sync-out.ts` hard-codes `email` as the identity
+field it hands the gateway —
 `setProperties({ type: entityType, email: recordKey }, properties)` in
 `sync-out`, and `{ entityType, email: recordKey, content, properties }` in
 the memorize-lane bulk item. That's correct for `contacts` and `companies`,
@@ -253,28 +253,30 @@ whose `primaryKeyField` really is an email/domain-shaped identity. It is
 being told "this record's identity is the email `<crm-id-string>`," which is
 not a real email and will not resolve the way you'd expect on retrieve.
 
-**How to work around it today.** Don't rely on `sync-out`/`sync-in` for
+**How to work around it today.** Don't rely on `sync-out` for
 `deals`/`products`/`engagements` in production yet. If you need them working
-now, the two files above are the only places that need a per-row branch on
+now, `crmops-sync-out.ts` is the only place that needs a per-row branch on
 identity kind, and the `identity_kind` standard column already exists to
 carry that decision — it's populated with the default `'email'` but nothing
-currently reads it.
+currently reads it. `sync-in`'s record-key matching (`recordKeyOf` in
+`src/adapters/crmops/rows.ts`) is already generic over
+`manifest.primaryKeyField`, so a `deals` row already resolves `deal_id`
+correctly on the read side — no change needed there.
 
 **What the real fix looks like.** Branch `sync-out`'s `saveProperties`/`saveBulk`
-item construction, and `sync-in`'s fetch, on each row's `identity_kind`
-column: `email`/`websiteUrl` records keep the current path; anything else
-uses the gateway's **custom-key identity** — `customKeyName` +
-`customKeyValue` (the SDK's existing `identityFields.customKeyName`/
-`customKeySource` pattern already used elsewhere in this repo, see
-`src/adapters/personize-sync.ts` and `crm-field-map.ts`). This is verified
-working on **both** save and retrieve on gateway `0.6.14`
-(`docs/PERSONIZE-PRIVATE.md`'s "Key records on email…" section documents the
-same round-trip fix that shipped in `0.6.14`; this session's earlier gateway
-investigation confirmed it directly against a running `0.6.14` instance).
-This was deliberately **ruled out of scope for Task 12** — it's real
-implementation work across two already-reviewed-clean files (Tasks 7 and 9),
-not a docs change, and needs its own review pass rather than being folded in
-here.
+item construction on each row's `identity_kind` column: `email`/`websiteUrl`
+records keep the current path; anything else uses the gateway's
+**custom-key identity** — `customKeyName` + `customKeyValue` (the SDK's
+existing `identityFields.customKeyName`/`customKeySource` pattern already
+used elsewhere in this repo, see `src/adapters/personize-sync.ts` and
+`crm-field-map.ts`). This is verified working on **both** save and retrieve
+on gateway `0.6.14` (`docs/PERSONIZE-PRIVATE.md`'s "Key records on email…"
+section documents the same round-trip fix that shipped in `0.6.14`; this
+session's earlier gateway investigation confirmed it directly against a
+running `0.6.14` instance). This was deliberately **ruled out of scope for
+Task 12** — it's real implementation work in an already-reviewed-clean file
+(Task 7), not a docs change, and needs its own review pass rather than being
+folded in here.
 
 ### 2. No pagination for `sync-in`
 
