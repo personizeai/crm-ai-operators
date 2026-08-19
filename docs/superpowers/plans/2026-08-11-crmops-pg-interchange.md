@@ -1808,18 +1808,23 @@ git commit -m "feat(crmops): sync-in with watermark and ownership-restricted ups
 
 ---
 
-### Task 10: Row events drive dispatch routes
+### Task 10: Row events wake the dispatcher
 
 **Files:**
-- Create: `src/adapters/crmops/events.ts`, `manifests/core/dispatch-routes/crmops-row-changed.json`
-- Modify: `src/core/engine/dispatcher.ts`
+- Create: `src/adapters/crmops/events.ts`, `manifests/core/dispatch-routes/crmops-score-contacts.json`
 - Test: `src/__tests__/crmops-events.test.ts`
 
 **Interfaces:**
-- Consumes: `crmops.row_events` from Task 2
-- Produces: `claimEventsSql(): string`, `toDispatchEvent(row): DispatchEvent`, `claimRowEvents(limit): Promise<DispatchEvent[]>`, `markEventsProcessed(ids): Promise<void>` with `interface DispatchEvent { entity: string; recordKey: string; op: string; changedColumns: string[] }`
+- Consumes: `crmops.row_events` from Task 2; `dispatch`, `type IncomingEvent` from `src/core/engine/dispatcher.js` (both already exported, pre-existing); `crmopsPool`, `crmopsConfigured` from `src/adapters/crmops/pool.js` (Task 4)
+- Produces: `claimEventsSql(): string`, `toDispatchEvent(row): DispatchEvent`, `claimRowEvents(limit): Promise<DispatchEvent[]>`, `triggerFromRowEvents(batchSize): Promise<DispatchResult | null>` with `interface DispatchEvent { entity: string; recordKey: string; op: string; changedColumns: string[] }`
 
-Table changes become dispatch events, so a new row or an edited column can trigger an operation or a prompt through the routing the engine already has.
+> **Corrected mid-plan, before this task was dispatched.** The original brief text for this task assumed the dispatch engine matches an incoming event's fields (entity/op/changed columns) against per-route metadata — a `route.match` field with a `{{event.recordKey}}` templating syntax. Neither exists. Reading `src/core/engine/dispatcher.ts` directly: `dispatch(event: IncomingEvent)` runs a full cycle over **every enabled route's own static `filter` query** (`DispatchRoute.filter_json`, a plain Personize collection filter); the triggering `event`'s fields (`entity_email`/`entity_type_ref`/`payload`) are carried through only as audit/log context (see `webhook-server.ts`'s existing use — it writes the event to the `webhook-events` collection and an orchestrator log entry, then calls `dispatch(event)`) — they never narrow which records a route matches. A real, shipped route (`manifests/core/dispatch-routes/morning-lead-triage.json`) looks like `{route_id, priority, name, description, enabled, filter: {collection, where, limit}, target_type, target_name, max_per_cycle, parallel, concurrency}` — no `match`, no `operation`, no `input`, no templating.
+>
+> So "row events drive dispatch routes" is corrected to mean what the real architecture actually supports: **a crmops row-change event is a new, additional trigger that wakes a full dispatch cycle**, the same mechanism the webhook server already uses (just without the HTTP round-trip — `dispatch()` is a plain exported async function). It does **not** mean a route fires selectively on which column changed; every route still selects its own records via its own `filter`. The genuine, honest benefit: interchange-table writes lower the latency between "data landed" and "the next scheduled dispatch cycle runs" — a route with a staleness filter (e.g. "score contacts not scored today") gets evaluated sooner instead of waiting for the next cron tick, rather than being fired more precisely.
+>
+> This task therefore does NOT modify `dispatcher.ts` at all — `dispatch` and `IncomingEvent` are already exported; `events.ts` imports them (one-directional, no circular risk) and adds the new trigger function itself. This keeps a sensitive, 688-line shared file untouched.
+>
+> Claiming a whole batch of row events and calling `dispatch()` once per row would be wasteful — a single `crmops.sync-out` run can produce dozens of row events, and each `dispatch()` call is a full multi-route cycle, not a cheap per-event check. `triggerFromRowEvents` therefore claims a batch and, if non-empty, calls `dispatch()` **once**, with a synthetic `IncomingEvent` summarizing the batch for the audit trail.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1839,7 +1844,7 @@ describe("crmops row events", () => {
     assert.match(claimEventsSql(), /set processed_at = now\(\)/i);
   });
 
-  test("a row event becomes a dispatch event a route can match on", () => {
+  test("a row event becomes a dispatch event", () => {
     const event = toDispatchEvent({ entity: "contacts", record_key: "ada@acme.com", op: "update", changed_columns: ["ai_score"] });
     assert.deepEqual(event, { entity: "contacts", recordKey: "ada@acme.com", op: "update", changedColumns: ["ai_score"] });
   });
@@ -1855,7 +1860,10 @@ describe("crmops row events", () => {
 - [ ] **Step 3: Write minimal implementation**
 
 ```typescript
-import { crmopsPool } from "./pool.js";
+import { randomUUID } from "node:crypto";
+import { crmopsPool, crmopsConfigured } from "./pool.js";
+import { dispatch, type IncomingEvent, type DispatchResult } from "../../core/engine/dispatcher.js";
+import { logger } from "../../core/lib/logger.js";
 
 export interface DispatchEvent { entity: string; recordKey: string; op: string; changedColumns: string[] }
 
@@ -1885,29 +1893,65 @@ export async function claimRowEvents(limit: number): Promise<DispatchEvent[]> {
   const res = await crmopsPool().query(claimEventsSql(), [limit]);
   return res.rows.map(toDispatchEvent);
 }
-```
 
-`manifests/core/dispatch-routes/crmops-row-changed.json` — a seed route showing the pattern. It scores a contact whenever a crmops row lands or changes:
+/**
+ * Claim pending crmops row events and, if any exist, wake exactly ONE dispatch
+ * cycle — not one per event. dispatch() re-evaluates every enabled route's own
+ * filter regardless of what triggered it, so the event here is audit/log
+ * context (matching how webhook-server.ts already uses IncomingEvent), not a
+ * per-route match key. Returns null when there was nothing to claim, so a
+ * caller polling this on a timer can distinguish "woke the engine" from
+ * "nothing changed" without inspecting DispatchResult's internals.
+ */
+export async function triggerFromRowEvents(batchSize: number): Promise<DispatchResult | null> {
+  if (!crmopsConfigured()) return null;
+  const events = await claimRowEvents(batchSize);
+  if (events.length === 0) return null;
 
-```json
-{
-  "route_id": "crmops-contact-changed",
-  "enabled": false,
-  "description": "When a contact row is inserted or updated in the crmops interchange table, re-score it. Disabled by default - enable once your data is flowing.",
-  "match": { "source": "crmops", "entity": "contacts", "ops": ["insert", "update"] },
-  "operation": "score.lead-quality",
-  "input": { "filter": { "collection": "contacts", "where": { "email": "{{event.recordKey}}" }, "limit": 1 } }
+  const entities = [...new Set(events.map((e) => e.entity))];
+  const incomingEvent: IncomingEvent = {
+    event_id: `crmops_${randomUUID().slice(0, 8)}`,
+    event_type: "crmops.row_changed",
+    entity_type_ref: entities.length === 1 ? entities[0] : undefined,
+    payload: { count: events.length, entities, sample: events.slice(0, 10) },
+    received_at: new Date().toISOString(),
+  };
+
+  logger.info("crmops row events triggered a dispatch cycle", { count: events.length, entities });
+  return dispatch(incomingEvent);
 }
 ```
 
-In `src/core/engine/dispatcher.ts`, add a source that calls `claimRowEvents(batchSize)` when `crmopsConfigured()` and feeds each event through the existing route matching, exactly as webhook events are fed today.
+`manifests/core/dispatch-routes/crmops-score-contacts.json` — a real, valid seed route (same shape as `morning-lead-triage.json`) showing what "crmops writes wake this sooner" looks like in practice. Disabled by default so it does not fire before the customer has interchange tables populated:
+
+```json
+{
+  "route_id": "route_crmops_score_contacts",
+  "priority": 20,
+  "name": "crmops-score-contacts",
+  "description": "Score contacts that landed via the crmops interchange tables and have no AI score yet. Not crmops-specific in how it matches records — it uses the same staleness filter as morning-lead-triage — but crmops row events (Task 10) wake a dispatch cycle sooner than the next scheduled tick, so contacts synced in via crmops get scored with lower latency. Disabled by default: enable once your interchange tables are populated (see docs/CRMOPS.md).",
+  "enabled": false,
+  "filter": {
+    "collection": "contact",
+    "where": {
+      "ai_score_updated_at": { "lt": "now-1d" }
+    },
+    "limit": 100
+  },
+  "target_type": "operation",
+  "target_name": "score.lead-quality",
+  "max_per_cycle": 50,
+  "parallel": true,
+  "concurrency": 8
+}
+```
 
 - [ ] **Step 4: Run test to verify it passes** — PASS, 4 tests.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/adapters/crmops/events.ts src/core/engine/dispatcher.ts manifests/core/dispatch-routes/crmops-row-changed.json src/__tests__/crmops-events.test.ts
-git commit -m "feat(crmops): table row events drive dispatch routes"
+git add src/adapters/crmops/events.ts manifests/core/dispatch-routes/crmops-score-contacts.json src/__tests__/crmops-events.test.ts
+git commit -m "feat(crmops): row events wake a dispatch cycle instead of waiting for the next tick"
 ```
 
 ---
@@ -1992,17 +2036,141 @@ export function checkGatewayVersion(version: string): { ok: boolean; message?: s
 }
 ```
 
-Then add two operations following the `OperationEntry` shape used in Task 7:
-- `crmops.migrate` — calls `migrateInterchange(context.dryRun)`, and when not a dry run first fetches `GET /version` through the shim and refuses with `checkGatewayVersion`'s message if the gateway is too old.
-- `crmops.status` — returns `queueDepth(manifest)` per table, the watermarks, and the count of unprocessed `crmops.row_events`.
+### Step 3b: gateway shim needs a `version()` method — it doesn't have one yet
 
-Register both.
+Checked directly: `src/core/lib/gateway-client.ts` has no version-check method today. Add one, modeled on the existing `me()` method right above it (same file, same style — bare top-level method, `try/catch`, fails soft):
 
-- [ ] **Step 4: Run test to verify it passes** — PASS, 5 tests.
+```typescript
+    // Gateway-only: GET /version. Hosted's real SDK class has no such method,
+    // so callers must guard with PERSONIZE_MODE === "private" before calling it.
+    async version() {
+      try {
+        const res = await http.get("/version");
+        return { success: true, data: { version: String(res?.version ?? "") } };
+      } catch (error) {
+        logger.warn("gateway.version failed", { error: errMsg(error) });
+        return { success: false, data: undefined };
+      }
+    },
+```
+
+Add this as a sibling to `me()` inside the object `createGatewayClient` returns (not nested inside `memory`).
+
+### Step 3c: the two operations
+
+The version floor only matters against the self-hosted gateway — hosted Personize Cloud has no versioning concern (continuously deployed), and its real SDK client has no `.version()` method to call. So the preflight only runs when `PERSONIZE_MODE === "private"`.
+
+`src/core/operations/impl/crmops-migrate.ts`:
+
+```typescript
+import { logger } from "../../lib/logger.js";
+import { client, PERSONIZE_MODE } from "../../config.js";
+import { migrateInterchange } from "../../../adapters/crmops/migrate.js";
+import { checkGatewayVersion } from "../../../adapters/crmops/preflight.js";
+import type { OperationEntry } from "../types.js";
+
+export const crmopsMigrate: OperationEntry = {
+  name: "crmops.migrate",
+  mode: "operation",
+  description:
+    "Create or update the crmops interchange tables from the interchange-flagged collection manifests. " +
+    "Additive only - never drops or renames a column. On the self-hosted gateway, refuses to run against a " +
+    "gateway below the version that made property writes model-free (see docs/CRMOPS.md).",
+  category: "sync",
+  status: "live",
+  idempotent: true,
+  cost: "low",
+  run_mode: "manual",
+  guidelines_required: [],
+  run: async (_input, context) => {
+    if (!context.dryRun && PERSONIZE_MODE === "private") {
+      const versionCheck = await (client as any).version?.();
+      if (versionCheck?.success && versionCheck.data?.version) {
+        const check = checkGatewayVersion(versionCheck.data.version);
+        if (!check.ok) {
+          return {
+            ok: false, runId: context.runId, operation: "crmops.migrate", dryRun: false, status: "live",
+            summary: check.message!, metrics: { gateway_version: versionCheck.data.version },
+          };
+        }
+      } else {
+        logger.warn("crmops.migrate: could not read gateway version, proceeding without the preflight check");
+      }
+    }
+
+    const result = await migrateInterchange(context.dryRun);
+    return {
+      ok: true, runId: context.runId, operation: "crmops.migrate", dryRun: context.dryRun, status: "live",
+      summary: context.dryRun
+        ? `[DRY RUN] Would apply ${result.statements} statement(s) across ${result.tables.length} table(s): ${result.tables.join(", ")}.`
+        : `Applied ${result.statements} statement(s) across ${result.tables.length} table(s): ${result.tables.join(", ")}.`,
+      metrics: result,
+    };
+  },
+};
+```
+
+`src/core/operations/impl/crmops-status.ts`:
+
+```typescript
+import { loadInterchangeManifests } from "../../../adapters/crmops/registry.js";
+import { queueDepth } from "../../../adapters/crmops/queue.js";
+import { readWatermark } from "../../../adapters/crmops/watermark.js";
+import { crmopsConfigured, crmopsPool } from "../../../adapters/crmops/pool.js";
+import type { OperationEntry } from "../types.js";
+
+export const crmopsStatus: OperationEntry = {
+  name: "crmops.status",
+  mode: "operation",
+  description:
+    "Report the crmops interchange tables' health: rows per sync_state per table, each table's sync-in " +
+    "watermark, and the count of unprocessed row events. Read-only.",
+  category: "report",
+  status: "live",
+  idempotent: true,
+  cost: "low",
+  run_mode: "manual",
+  guidelines_required: [],
+  run: async (_input, context) => {
+    if (!crmopsConfigured()) {
+      return {
+        ok: false, runId: context.runId, operation: "crmops.status", dryRun: context.dryRun, status: "live",
+        summary: "CRMOPS_DATABASE_URL is not set. See docs/CRMOPS.md.", metrics: { error: "CRMOPS_DATABASE_URL not set" },
+      };
+    }
+
+    const manifests = await loadInterchangeManifests();
+    const perTable: Record<string, { queue: Record<string, number>; watermark_in: string | undefined }> = {};
+    for (const manifest of manifests) {
+      perTable[manifest.slug] = {
+        queue: await queueDepth(manifest),
+        watermark_in: await readWatermark(manifest.slug, "in"),
+      };
+    }
+
+    const pendingEvents = await crmopsPool().query(
+      "select count(*)::int as n from crmops.row_events where processed_at is null",
+    );
+
+    return {
+      ok: true, runId: context.runId, operation: "crmops.status", dryRun: context.dryRun, status: "live",
+      summary: `${manifests.length} interchange table(s); ${pendingEvents.rows[0]?.n ?? 0} unprocessed row event(s).`,
+      metrics: { tables: perTable, pending_row_events: pendingEvents.rows[0]?.n ?? 0 },
+    };
+  },
+};
+```
+
+Register both `crmopsMigrate` and `crmopsStatus` in `src/core/operations/registry.ts` (this will be the fourth and fifth `ALL` array entries this plan adds — Tasks 7, 8, 9 already added three; confirm all five are present and correctly named after your edit).
+
+- [ ] **Step 4: Run test to verify it passes** — PASS, 5 tests (`crmops-preflight.test.ts` only — `crmops-migrate.ts`/`crmops-status.ts` are exercised live in Task 12, same "pure vs I/O" split as every other operation in this plan).
+
+Also run `npx tsc --noEmit` and the full `npm test` suite, since this is the fourth task in this plan to modify the shared `registry.ts`, and the second to modify the shared `gateway-client.ts` (Task 7 was the first, adding `saveBulk`/`job`) — confirm both prior additions are still intact after your edit.
+
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/adapters/crmops/preflight.ts src/core/operations/impl/crmops-migrate.ts src/core/operations/impl/crmops-status.ts src/core/operations/registry.ts src/__tests__/crmops-preflight.test.ts
+git add src/adapters/crmops/preflight.ts src/core/lib/gateway-client.ts src/core/operations/impl/crmops-migrate.ts src/core/operations/impl/crmops-status.ts src/core/operations/registry.ts src/__tests__/crmops-preflight.test.ts
 git commit -m "feat(crmops): migrate/status operations and gateway version preflight"
 ```
 
