@@ -23,8 +23,8 @@ on conflict (record_key) do update set ${updates}, origin = 'personize', synced_
 }
 
 /** True when the fetch definitely captured everything up to `fetchStartedAt` — safe to advance the watermark. */
-export function shouldAdvanceWatermark(recordCount: number, limit: number): boolean {
-  return recordCount < limit;
+export function shouldAdvanceWatermark(recordCount: number, limit: number, fetchFailed: boolean): boolean {
+  return !fetchFailed && recordCount < limit;
 }
 
 /**
@@ -41,9 +41,12 @@ async function fetchUpdatedRecords(
   entityType: string,
   since: string | undefined,
   limit: number,
-): Promise<Array<Record<string, unknown> & { properties: Record<string, unknown> }>> {
+): Promise<{
+  records: Array<Record<string, unknown> & { properties: Record<string, unknown> }>;
+  fetchFailed: boolean;
+}> {
   const retrieve = (client as any).retrieve;
-  if (typeof retrieve !== "function") return [];
+  if (typeof retrieve !== "function") return { records: [], fetchFailed: true };
   const filters: Record<string, unknown> = {
     crmFilter: { type: entityType },
     pageSize: limit,
@@ -54,16 +57,19 @@ async function fetchUpdatedRecords(
   try {
     const res = await retrieve.call(client, { mode: "filter", filters });
     const rawRecords = (res?.records ?? []) as Record<string, unknown>[];
-    return rawRecords.map((rec) => ({
-      ...rec,
-      properties: unwrapProperties((rec?.properties ?? {}) as Record<string, unknown>),
-    }));
+    return {
+      records: rawRecords.map((rec) => ({
+        ...rec,
+        properties: unwrapProperties((rec?.properties ?? {}) as Record<string, unknown>),
+      })),
+      fetchFailed: false,
+    };
   } catch (error) {
     logger.warn("crmops.sync-in: fetch failed", {
       entityType,
       error: error instanceof Error ? error.message : String(error),
     });
-    return [];
+    return { records: [], fetchFailed: true };
   }
 }
 
@@ -125,7 +131,7 @@ export const crmopsSyncIn: OperationEntry = {
       const entityType = manifest.crmSync?.entityType ?? manifest.slug.replace(/s$/, "");
       const since = await readWatermark(manifest.slug, "in");
       const fetchStartedAt = new Date().toISOString();
-      const records = await fetchUpdatedRecords(entityType, since, limit);
+      const { records, fetchFailed } = await fetchUpdatedRecords(entityType, since, limit);
 
       const res = await syncInBatch(manifest, records, {
         upsert: async (recordKey, values) => {
@@ -144,9 +150,14 @@ export const crmopsSyncIn: OperationEntry = {
       // page limit — otherwise the un-fetched overflow would be silently and
       // permanently skipped on every future run (its updated_at is already behind
       // a watermark that jumped past it). Leaving the watermark unchanged means the
-      // next run re-covers the same window instead.
-      if (shouldAdvanceWatermark(records.length, limit)) {
+      // next run re-covers the same window instead. A failed fetch must never
+      // advance the watermark either, regardless of how many records (0) came back —
+      // otherwise a transient SDK/network error would silently skip whatever actually
+      // changed during that window.
+      if (shouldAdvanceWatermark(records.length, limit, fetchFailed)) {
         await writeWatermark(manifest.slug, "in", fetchStartedAt);
+      } else if (fetchFailed) {
+        logger.warn("crmops.sync-in: fetch failed, watermark not advanced", { table: manifest.slug });
       } else {
         logger.warn("crmops.sync-in: batch hit the page limit, watermark not advanced", {
           table: manifest.slug,

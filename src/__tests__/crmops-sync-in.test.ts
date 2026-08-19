@@ -48,14 +48,22 @@ describe("crmops.sync-in", () => {
 
 describe("shouldAdvanceWatermark", () => {
   test("advances when the fetch came in under the page limit", () => {
-    assert.equal(shouldAdvanceWatermark(3, 500), true);
+    assert.equal(shouldAdvanceWatermark(3, 500, false), true);
   });
 
   test("does not advance when the fetch hit the page limit exactly", () => {
-    assert.equal(shouldAdvanceWatermark(500, 500), false);
+    assert.equal(shouldAdvanceWatermark(500, 500, false), false);
   });
 
   test("does not advance when somehow over the limit", () => {
-    assert.equal(shouldAdvanceWatermark(501, 500), false);
+    assert.equal(shouldAdvanceWatermark(501, 500, false), false);
+  });
+
+  test("does not advance when the fetch itself failed, regardless of record count", () => {
+    assert.equal(shouldAdvanceWatermark(0, 500, true), false);
+  });
+
+  test("a failed fetch overrides an otherwise-advancing record count", () => {
+    assert.equal(shouldAdvanceWatermark(3, 500, true), false);
   });
 });
