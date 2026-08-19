@@ -63,8 +63,8 @@ literal DDL):
 
 A trigger (`crmops.touch_row()` — one function shared across every table,
 installed/redefined by `crmops.migrate`; see
-[known limitation #4](#4-row_eventsentity-is-unreliable--discovered-during-this-tasks-live-verification)
-for a wrinkle in how that sharing plays out) does three things on every
+[fixed limitation #4](#4-row_eventsentity-was-unreliable--fixed-after-this-tasks-live-verification)
+for the history of getting that sharing right) does three things on every
 insert/update, *unless* the write is running inside `withSuppression` (i.e.
 it's the syncer's own write, not yours):
 
@@ -326,57 +326,43 @@ much as a rule for the integration code that doesn't exist yet: never call
 `triggerFromRowEvents(...)` without handling its rejection, exactly as
 `webhook-server.ts` already does for `dispatch()`.
 
-### 4. `row_events.entity` is unreliable — discovered during this task's live verification
+### 4. `row_events.entity` was unreliable — fixed after this task's live verification
 
-**What it means.** `triggerSql()` in `src/adapters/crmops/ddl.ts` installs a
+**What it was.** `triggerSql()` in `src/adapters/crmops/ddl.ts` installs a
 *single, shared* PL/pgSQL function named `crmops.touch_row()` for every
-table, and bakes the manifest's slug into that function's body as a literal
-SQL string (`insert into crmops.row_events (entity, ...) values
-('${manifest.slug}', ...)`). `crmops.migrate` calls `triggerSql()` once per
+table. It used to bake the manifest's slug into that function's body as a
+literal SQL string. `crmops.migrate` calls `triggerSql()` once per
 interchange manifest, and each call does `create or replace function
-crmops.touch_row()` — so every table's trigger ends up calling the *same*
-function object, and the last manifest processed (alphabetically last today:
-`products`) is the slug baked into it for every table, permanently, until
-the next `crmops.migrate` run (which will bake in whichever manifest happens
-to be processed last then). `record_key` and `op` are correct (bound
-dynamically from `new.record_key` / `TG_OP`), but `entity` is wrong for every
-table except the one migrated last.
+crmops.touch_row()` — so every table's trigger called the *same* function
+object, and whichever manifest was processed last had its slug baked in for
+every table. `record_key` and `op` were always correct (bound dynamically
+from `new.record_key` / `TG_OP`); only `entity` was affected.
 
 **How this was found.** Live-verifying this task's own "a row event exists
 for the insert" checkpoint: inserting into `crmops.contacts` produced a row
-event with `entity = 'products'`, not `'contacts'`. A second insert into
-`crmops.companies` produced another `entity = 'products'` event. Reproduced
-twice, including after a full truncate-and-single-insert, so this is not
-transient state — it is exactly what `create or replace function` does when
-the same function name is redefined five times in one `migrate` run.
+event with `entity = 'products'`, not `'contacts'`. Reproduced twice,
+including after a full truncate-and-single-insert — not transient state, but
+exactly what `create or replace function` does when the same function name
+is redefined five times in one `migrate` run.
 
-**Impact.** `record_key`-based lookups against `crmops.row_events` (e.g. "did
-this record change recently") work fine. Anything that filters or reports by
-`entity` — including the `entities` list `triggerFromRowEvents()` puts in its
-synthetic `IncomingEvent.payload` for audit/log purposes, and the `select
-entity, record_key, op from crmops.row_events` query this doc recommends
-above for troubleshooting — is currently misleading for every table except
-whichever manifest `crmops.migrate` happened to process last.
+**The fix.** `touch_row()` now reads the table it actually fired on from
+`TG_TABLE_NAME` — a PL/pgSQL built-in trigger variable — instead of a value
+frozen into the function body at `migrate` time. The function body is now
+identical regardless of which manifest's `triggerSql()` call most recently
+ran `create or replace function` on it, which is what makes it safe to share
+across tables in the first place. Verified two ways: a new regression test
+in `crmops-ddl.test.ts` asserts the function-definition statement is
+byte-identical across two different manifests (proved it would have caught
+the original bug via a `git stash` of the pre-fix code); and live re-running
+`crmops.migrate` against the same Postgres this bug was found on, then
+inserting into `crmops.contacts` and `crmops.companies` directly, produced
+`row_events.entity = 'contacts'` and `'companies'` respectively.
 
-**How to work around it.** Don't trust `entity` in `crmops.row_events` today.
-`record_key` is still trustworthy per table if you already know which table
-you're looking at (e.g. `select * from crmops.row_events where record_key =
-'ada@acme.com'` and you know that came from `contacts`).
-
-**What the real fix would look like.** Give each table's trigger function a
-distinct identity instead of sharing one name with a baked-in literal —
-either a per-table function name (`crmops.touch_row_contacts()`,
-`crmops.touch_row_deals()`, …) generated from the manifest slug the same way
-table/index names already are, or one shared function that reads the entity
-from `TG_TABLE_NAME` / a trigger argument (`TG_ARGV[0]`, via `create trigger
-... execute function crmops.touch_row('contacts')`) instead of from a value
-frozen into the function body at `migrate` time. This is a real change to
-`triggerSql()` in `ddl.ts` (Task 2, previously reviewed clean) plus its test
-coverage in `crmops-ddl.test.ts` — **not fixed as part of Task 12**, for the
-same reason the identity-kind limitation above wasn't: it's implementation
-work in an already-reviewed file, not a docs change, and deserves its own
-review pass. Flagged here with the live reproduction steps so it can be
-triaged and fixed as its own task.
+Rows logged before the fix keep their stale `entity` value — `row_events` is
+an append-only log, not something the fix rewrites retroactively. If you
+migrated before upgrading past this fix, treat any pre-upgrade `entity`
+values as unreliable; everything logged after a `crmops.migrate` run with
+the fix is correct.
 
 ## Live verification
 
@@ -403,12 +389,11 @@ DRY_RUN=false npm run operate -- crmops.sync-out
 `contacts` row (correctly email-keyed) round-trips `pending` -> `synced` via
 the properties lane with a `content_hash` recorded and is retrievable from
 the gateway with the right properties; a row event is written for the
-insert (though see [known limitation #4](#4-row_eventsentity-is-unreliable--discovered-during-this-tasks-live-verification)
-on its `entity` column); running `sync-out` again immediately afterward
-claims nothing at all (the row is already `synced`, not `pending`/`failed` —
-a stronger idempotency guarantee than a "skipped" counter). A follow-up
-no-op `update` (simulating an ETL re-syncing unchanged data) puts the row
-back in `pending`, and a third `sync-out` run then exercises the actual
+insert; running `sync-out` again immediately afterward claims nothing at all
+(the row is already `synced`, not `pending`/`failed` — a stronger
+idempotency guarantee than a "skipped" counter). A follow-up no-op `update`
+(simulating an ETL re-syncing unchanged data) puts the row back in
+`pending`, and a third `sync-out` run then exercises the actual
 content-hash skip path: `skipped: 1`, `written: 0`, no API call made — this
 is the loop-prevention mechanism itself, proven live. `crmops.sync-in` was
 also run live and correctly demonstrated the ownership rule: it left the
@@ -421,11 +406,10 @@ batch job was ever queued in this all-properties-lane run). All of this
 works without any LLM/embedding key configured, because the properties lane
 is model-free on `0.6.14`.
 
-Live verification also surfaced a real, previously-undetected bug —
-[known limitation #4](#4-row_eventsentity-is-unreliable--discovered-during-this-tasks-live-verification),
-the shared-trigger-function issue that makes `row_events.entity` wrong for
-every table except whichever manifest `migrate` processed last. It is
-documented, not fixed, for the reasons given there.
+Live verification also surfaced a real, previously-undetected bug in the row
+event's `entity` column — the shared-trigger-function issue described in
+[fixed limitation #4](#4-row_eventsentity-was-unreliable--fixed-after-this-tasks-live-verification).
+It was fixed and re-verified live in the same pass, before this doc shipped.
 
 **Not verified live, and why:**
 - **The memorize lane** (`content`-bearing rows, `/memory/save/bulk`) — the
