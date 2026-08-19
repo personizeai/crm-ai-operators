@@ -59,4 +59,26 @@ describe("crmops DDL", () => {
       assert.match(sql, new RegExp(col, "i"));
     }
   });
+
+  test("touch_row() is a single shared function whose body never bakes in a manifest's slug", () => {
+    // crmops.touch_row() is ONE function shared by every crmops table's trigger — only
+    // the trigger name is per-table. If a manifest's slug were baked into the function
+    // BODY as a literal, then migrating multiple manifests in sequence would have each
+    // `create or replace function` overwrite the previous one's body, leaving every
+    // table's trigger pointing at a function whose row_events.entity reflects whichever
+    // manifest was migrated last — not the table actually written to. Two different
+    // manifests must therefore produce byte-identical function-definition statements.
+    const contactsManifest = { ...manifest, slug: "contacts" };
+    const dealsManifest = { ...manifest, slug: "deals" };
+
+    const [contactsFnDef] = triggerSql(contactsManifest);
+    const [dealsFnDef] = triggerSql(dealsManifest);
+
+    assert.equal(contactsFnDef, dealsFnDef, "function-definition statement must be identical across manifests");
+    assert.match(contactsFnDef, /create or replace function crmops\.touch_row\(\)/i);
+    assert.match(contactsFnDef, /\blanguage plpgsql\b/i);
+    assert.match(contactsFnDef, /TG_TABLE_NAME/);
+    assert.doesNotMatch(contactsFnDef, /contacts/i, "function body must not contain a manifest slug as a literal");
+    assert.doesNotMatch(contactsFnDef, /deals/i, "function body must not contain a manifest slug as a literal");
+  });
 });

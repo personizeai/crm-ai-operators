@@ -73,10 +73,17 @@ begin
       and key not in ('updated_at','sync_state','attempts','next_attempt_at','content_hash','synced_to_personize_at','synced_to_crm_at','last_error','batch_job_id');
   end if;
 
+  -- crmops.touch_row() is ONE shared function across every crmops table (only the
+  -- trigger name is per-table), so its body must never bake in a specific manifest's
+  -- slug — use the trigger's own TG_TABLE_NAME instead, which PL/pgSQL always resolves
+  -- to the actual table the trigger fired on. (Byte-identical to manifest.slug for every
+  -- real manifest today, since tableName()'s sanitization is a no-op on them; it would
+  -- only diverge for a hypothetical future slug containing characters that sanitization
+  -- strips, e.g. hyphens — in which case entity reflecting the actual table is fine.)
   insert into crmops.row_events (entity, record_key, op, changed_columns)
-  values ('${manifest.slug}', new.record_key, lower(tg_op), coalesce(changed, '{}'));
+  values (TG_TABLE_NAME::text, new.record_key, lower(tg_op), coalesce(changed, '{}'));
 
-  perform pg_notify('crmops_row_event', json_build_object('entity', '${manifest.slug}', 'record_key', new.record_key, 'op', lower(tg_op))::text);
+  perform pg_notify('crmops_row_event', json_build_object('entity', TG_TABLE_NAME::text, 'record_key', new.record_key, 'op', lower(tg_op))::text);
   return new;
 end;
 $fn$ language plpgsql`,
