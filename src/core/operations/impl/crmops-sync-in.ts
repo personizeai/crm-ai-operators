@@ -4,7 +4,8 @@ import { propertiesToRow, recordKeyOf } from "../../../adapters/crmops/rows.js";
 import { tableName } from "../../../adapters/crmops/columns.js";
 import { crmopsConfigured, withSuppression } from "../../../adapters/crmops/pool.js";
 import { readWatermark, writeWatermark } from "../../../adapters/crmops/watermark.js";
-import { retrieveRecords } from "../../lib/recall.js";
+import { client } from "../../config.js";
+import { unwrapProperties } from "../../lib/recall.js";
 import type { CollectionManifest } from "../../lib/crm-field-map.js";
 import type { OperationEntry } from "../types.js";
 
@@ -19,6 +20,51 @@ export function upsertRowSql(manifest: CollectionManifest, columns: string[]): s
   const updates = columns.map((c) => `${c} = excluded.${c}`).join(", ");
   return `insert into ${table} (${cols.join(", ")}) values (${placeholders})
 on conflict (record_key) do update set ${updates}, origin = 'personize', synced_to_personize_at = now()`;
+}
+
+/** True when the fetch definitely captured everything up to `fetchStartedAt` — safe to advance the watermark. */
+export function shouldAdvanceWatermark(recordCount: number, limit: number): boolean {
+  return recordCount < limit;
+}
+
+/**
+ * Fetch records updated since `since` (ISO string, or undefined for the first
+ * run), shaped as { ...identity fields, properties: {...} } to match what
+ * syncInBatch expects. Bypasses retrieveRecords deliberately: that helper
+ * flattens properties onto the top level with no nested .properties key,
+ * which would make syncInBatch treat every real record as having zero
+ * Personize-owned properties and skip it silently. updatedAfter is the SDK's
+ * real incremental-fetch mechanism (RetrieveFilters.updatedAfter, epoch ms) —
+ * not a filter condition on a property that doesn't exist.
+ */
+async function fetchUpdatedRecords(
+  entityType: string,
+  since: string | undefined,
+  limit: number,
+): Promise<Array<Record<string, unknown> & { properties: Record<string, unknown> }>> {
+  const retrieve = (client as any).retrieve;
+  if (typeof retrieve !== "function") return [];
+  const filters: Record<string, unknown> = {
+    crmFilter: { type: entityType },
+    pageSize: limit,
+    returnRecords: true,
+    countOnly: false,
+  };
+  if (since) filters.updatedAfter = new Date(since).getTime();
+  try {
+    const res = await retrieve.call(client, { mode: "filter", filters });
+    const rawRecords = (res?.records ?? []) as Record<string, unknown>[];
+    return rawRecords.map((rec) => ({
+      ...rec,
+      properties: unwrapProperties((rec?.properties ?? {}) as Record<string, unknown>),
+    }));
+  } catch (error) {
+    logger.warn("crmops.sync-in: fetch failed", {
+      entityType,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return [];
+  }
 }
 
 export async function syncInBatch(
@@ -78,8 +124,8 @@ export const crmopsSyncIn: OperationEntry = {
     for (const manifest of manifests) {
       const entityType = manifest.crmSync?.entityType ?? manifest.slug.replace(/s$/, "");
       const since = await readWatermark(manifest.slug, "in");
-      const conditions = since ? [{ propertyName: "_updated_at", operator: "greater_than", value: since }] : [];
-      const records = (await retrieveRecords({ type: entityType, conditions, logic: "AND", limit })) as Array<Record<string, unknown>>;
+      const fetchStartedAt = new Date().toISOString();
+      const records = await fetchUpdatedRecords(entityType, since, limit);
 
       const res = await syncInBatch(manifest, records, {
         upsert: async (recordKey, values) => {
@@ -93,7 +139,20 @@ export const crmopsSyncIn: OperationEntry = {
       perTable[manifest.slug] = res;
       totals.written += res.written;
       totals.skipped += res.skipped;
-      await writeWatermark(manifest.slug, "in", new Date().toISOString());
+
+      // Only advance the watermark when we're certain nothing was truncated by the
+      // page limit — otherwise the un-fetched overflow would be silently and
+      // permanently skipped on every future run (its updated_at is already behind
+      // a watermark that jumped past it). Leaving the watermark unchanged means the
+      // next run re-covers the same window instead.
+      if (shouldAdvanceWatermark(records.length, limit)) {
+        await writeWatermark(manifest.slug, "in", fetchStartedAt);
+      } else {
+        logger.warn("crmops.sync-in: batch hit the page limit, watermark not advanced", {
+          table: manifest.slug,
+          limit,
+        });
+      }
       logger.info("crmops.sync-in table done", { table: manifest.slug, ...res });
     }
 
