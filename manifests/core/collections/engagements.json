@@ -1,0 +1,17 @@
+{
+  "name": "Engagements",
+  "slug": "engagements",
+  "description": "Emails, calls, meetings and notes mirrored for AI analysis.",
+  "primaryKeyField": "engagement_id",
+  "interchange": true,
+  "crmSync": { "entityType": "engagement", "standard": true },
+  "properties": [
+    { "propertyName": "Engagement ID", "systemName": "engagement_id", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "hs_object_id", "salesforce": "Id" }, "description": "Native CRM engagement id." },
+    { "propertyName": "Type", "systemName": "engagement_type", "type": "text", "source": "crm", "writeback": false, "description": "email | call | meeting | note | task." },
+    { "propertyName": "Contact Email", "systemName": "contact_email", "type": "text", "source": "crm", "writeback": false, "description": "Email of the person engaged." },
+    { "propertyName": "Occurred At", "systemName": "occurred_at", "type": "date", "source": "crm", "writeback": false, "description": "When it happened." },
+    { "propertyName": "Direction", "systemName": "direction", "type": "text", "source": "crm", "writeback": false, "description": "inbound | outbound." },
+    { "propertyName": "Sentiment", "systemName": "sentiment", "type": "text", "source": "inferred", "writeback": true, "description": "AI-read sentiment." },
+    { "propertyName": "Summary", "systemName": "summary", "type": "text", "source": "inferred", "writeback": true, "description": "One-line AI summary." }
+  ]
+}

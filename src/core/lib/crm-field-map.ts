@@ -27,6 +27,8 @@ export interface ManifestProperty {
   type: PropertyType;
   crmFields?: Record<string, string>;
   crmAssociation?: Record<string, string>;
+  source?: string;
+  writeback?: boolean;
 }
 
 /** Identity key for a custom-sync entity: the Personize key + its per-CRM source field. */
@@ -60,6 +62,7 @@ export interface CollectionManifest {
   primaryKeyField: string;
   properties: ManifestProperty[];
   crmSync?: CrmSyncConfig;
+  interchange?: boolean;
 }
 
 /** The manual-datasource inputs derived from a custom entity's manifest for one CRM. */

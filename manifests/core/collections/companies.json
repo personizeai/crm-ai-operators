@@ -5,6 +5,8 @@
   "icon": "building",
   "color": "#7C3AED",
   "primaryKeyField": "domain",
+  "interchange": true,
+  "crmSync": { "entityType": "company", "standard": true },
   "properties": [
     { "propertyName": "Domain", "systemName": "domain", "type": "text", "autoSystem": false, "source": "crm", "writeback": false, "crmFields": { "hubspot": "domain", "salesforce": "Website" }, "description": "Canonical root company domain. Salesforce has no bare-domain field; maps to the Account Website URL." },
     { "propertyName": "Company Name", "systemName": "company_name", "type": "text", "autoSystem": false, "source": "crm", "writeback": false, "crmFields": { "hubspot": "name", "salesforce": "Name" }, "description": "Legal or common company name." },
