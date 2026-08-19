@@ -426,7 +426,18 @@ Run: `node --import tsx/esm --test src/__tests__/crmops-registry.test.ts` — FA
 
 In `src/core/lib/crm-field-map.ts` add to `ManifestProperty`: `source?: string;` and `writeback?: boolean;`. Add to `CollectionManifest`: `interchange?: boolean;`.
 
-Add `"interchange": true` as a top-level key to `contacts.json` and `companies.json`.
+Add `"interchange": true` as a top-level key to `contacts.json` and `companies.json`. **Also add `"crmSync": { "entityType": "contact" }`** to `contacts.json` and **`"crmSync": { "entityType": "company" }`** to `companies.json` if neither already has a `crmSync` block (verified: neither currently does). This is required, not optional — see the note below.
+
+> **Why this line matters:** Tasks 7 and 9 derive the Personize entity type with
+> `manifest.crmSync?.entityType ?? manifest.slug.replace(/s$/, "")`. For every
+> slug here except one, stripping a trailing `s` happens to produce the right
+> word (`"deals"` → `"deal"`). It does **not** work for `"companies"` — the regex
+> yields `"companie"`, not `"company"`, which would make every sync-out/sync-in
+> for the companies table address a Personize entity type that does not exist.
+> Setting `crmSync.entityType` explicitly on all five manifests below makes the
+> regex fallback dead code for them (it still protects a future custom entity
+> whose slug the customer adds without setting `crmSync`) and is the fix for
+> that defect. Do not skip it on any of the five.
 
 `manifests/core/collections/deals.json`:
 
@@ -437,6 +448,7 @@ Add `"interchange": true` as a top-level key to `contacts.json` and `companies.j
   "description": "Sales opportunities mirrored for AI scoring and forecasting.",
   "primaryKeyField": "deal_id",
   "interchange": true,
+  "crmSync": { "entityType": "deal" },
   "properties": [
     { "propertyName": "Deal ID", "systemName": "deal_id", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "hs_object_id", "salesforce": "Id" }, "description": "Native CRM deal id." },
     { "propertyName": "Deal Name", "systemName": "deal_name", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "dealname", "salesforce": "Name" }, "description": "Deal name." },
@@ -460,6 +472,7 @@ Add `"interchange": true` as a top-level key to `contacts.json` and `companies.j
   "description": "Sellable products or SKUs used to ground recommendations and proposals.",
   "primaryKeyField": "product_code",
   "interchange": true,
+  "crmSync": { "entityType": "product" },
   "properties": [
     { "propertyName": "Product Code", "systemName": "product_code", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "hs_sku", "salesforce": "ProductCode" }, "description": "SKU or product code." },
     { "propertyName": "Product Name", "systemName": "product_name", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "name", "salesforce": "Name" }, "description": "Product name." },
@@ -480,6 +493,7 @@ Add `"interchange": true` as a top-level key to `contacts.json` and `companies.j
   "description": "Emails, calls, meetings and notes mirrored for AI analysis.",
   "primaryKeyField": "engagement_id",
   "interchange": true,
+  "crmSync": { "entityType": "engagement" },
   "properties": [
     { "propertyName": "Engagement ID", "systemName": "engagement_id", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "hs_object_id", "salesforce": "Id" }, "description": "Native CRM engagement id." },
     { "propertyName": "Type", "systemName": "engagement_type", "type": "text", "source": "crm", "writeback": false, "description": "email | call | meeting | note | task." },
@@ -826,7 +840,7 @@ export function contentHash(manifest: CollectionManifest, row: Record<string, un
   const canonical = Object.keys(props)
     .sort()
     .map((k) => k + "=" + JSON.stringify(props[k]))
-    .join(" ");
+    .join(" ");
   return createHash("sha256").update(canonical).digest("hex");
 }
 
