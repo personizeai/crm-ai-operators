@@ -42,7 +42,7 @@ Established against live images; do not re-derive:
 
 **Interfaces:**
 - Consumes: `CollectionManifest`, `ManifestProperty`, `PropertyType` from `src/core/lib/crm-field-map.js`
-- Produces: `interface ColumnDef { name: string; type: string }`, `PG_TYPE: Record<PropertyType, string>`, `STANDARD_COLUMNS: ColumnDef[]`, `propertyColumns(manifest): ColumnDef[]`, `tableName(slug): string`
+- Produces: `interface ColumnDef { name: string; type: string }`, `PG_TYPE: Record<PropertyType, string>`, `STANDARD_COLUMNS: ColumnDef[]`, `DEDUPED_AGAINST_STANDARD: Set<string>` (standard-column names a manifest may legitimately also declare — `crm_record_id`, `crm_source` — Task 5 reuses this so its outbound-property skip list and this module's reserved-column check never drift apart), `propertyColumns(manifest): ColumnDef[]`, `tableName(slug): string`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -99,6 +99,24 @@ describe("manifest to column model", () => {
     const clashing = { slug: "x", primaryKeyField: "id", properties: [{ systemName: "sync_state", type: "text" }] } as any;
     assert.throws(() => propertyColumns(clashing), /reserved/i);
   });
+
+  test("crm_record_id and crm_source are deduped against their standard column, not rejected", () => {
+    // contacts.json and companies.json already declare these two as CRM-sourced
+    // properties (crm-writeback.ts reads crm_record_id to know which native CRM
+    // record to PATCH) — the exact same meaning the standard column carries. A
+    // manifest declaring them must not throw, and must not produce a duplicate
+    // column definition in the generated CREATE TABLE.
+    const manifest = {
+      slug: "contacts",
+      primaryKeyField: "email",
+      properties: [
+        { systemName: "email", type: "text" },
+        { systemName: "crm_record_id", type: "text" },
+        { systemName: "crm_source", type: "text" },
+      ],
+    } as any;
+    assert.deepEqual(propertyColumns(manifest), [{ name: "email", type: "text" }]);
+  });
 });
 ```
 
@@ -154,21 +172,32 @@ export const STANDARD_COLUMNS: ColumnDef[] = [
   { name: "deleted_at", type: "timestamptz" },
 ];
 
-const RESERVED = new Set(STANDARD_COLUMNS.map((c) => c.name));
+/**
+ * crm_record_id and crm_source are standard columns AND legitimate CRM-sourced
+ * manifest properties — contacts.json/companies.json already declare both (source:
+ * "crm"), meaning exactly what the standard column means (crm-writeback.ts reads
+ * crm_record_id to know which native CRM record to PATCH). A manifest declaring
+ * either is deduped against the standard column rather than rejected as a
+ * collision or duplicated as a second column with the same name.
+ */
+export const DEDUPED_AGAINST_STANDARD = new Set(["crm_record_id", "crm_source"]);
+const RESERVED = new Set(STANDARD_COLUMNS.map((c) => c.name).filter((n) => !DEDUPED_AGAINST_STANDARD.has(n)));
 
 export function tableName(slug: string): string {
   return `crmops.${slug.replace(/[^a-z0-9_]/gi, "_").toLowerCase()}`;
 }
 
 export function propertyColumns(manifest: CollectionManifest): ColumnDef[] {
-  return manifest.properties.map((p) => {
-    if (RESERVED.has(p.systemName)) {
-      throw new Error(
-        `Manifest "${manifest.slug}" property "${p.systemName}" is a reserved crmops column. Rename it.`,
-      );
-    }
-    return { name: p.systemName, type: PG_TYPE[p.type] ?? "text" };
-  });
+  return manifest.properties
+    .filter((p) => !DEDUPED_AGAINST_STANDARD.has(p.systemName))
+    .map((p) => {
+      if (RESERVED.has(p.systemName)) {
+        throw new Error(
+          `Manifest "${manifest.slug}" property "${p.systemName}" is a reserved crmops column. Rename it.`,
+        );
+      }
+      return { name: p.systemName, type: PG_TYPE[p.type] ?? "text" };
+    });
 }
 ```
 
@@ -708,6 +737,7 @@ git commit -m "feat(crmops): connection pool and idempotent migrate runner"
 - Test: `src/__tests__/crmops-rows.test.ts`
 
 **Interfaces:**
+- Consumes: `STANDARD_COLUMNS`, `DEDUPED_AGAINST_STANDARD` from `src/adapters/crmops/columns.js` (Task 1) — reused so the outbound-property skip list can never drift from Task 1's reserved-column check
 - Produces: `rowToProperties(manifest, row)`, `personizeOwned(manifest): string[]`, `propertiesToRow(manifest, properties)`, `contentHash(manifest, row): string`, `recordKeyOf(manifest, row): string | undefined`, `laneFor(row): "properties" | "memorize"`
 
 - [ ] **Step 1: Write the failing test**
@@ -738,6 +768,24 @@ describe("crmops row mapping", () => {
     const props = rowToProperties(manifest, { email: "a@b.com", content_hash: "x", attempts: 3, payload: {} });
     assert.equal("content_hash" in props, false);
     assert.equal("attempts" in props, false);
+  });
+
+  test("crm_record_id and crm_source DO reach Personize when the manifest declares them", () => {
+    // contacts.json/companies.json declare both as CRM-sourced properties, and
+    // crm-writeback.ts reads crm_record_id on the Personize side to know which
+    // native CRM record to PATCH. They live in STANDARD_COLUMNS too, but that
+    // must not make rowToProperties treat them as internal bookkeeping.
+    const withCrmIdentity = {
+      slug: "contacts",
+      primaryKeyField: "email",
+      properties: [
+        { systemName: "email", type: "text", source: "crm" },
+        { systemName: "crm_record_id", type: "text", source: "crm" },
+        { systemName: "crm_source", type: "text", source: "crm" },
+      ],
+    } as any;
+    const props = rowToProperties(withCrmIdentity, { email: "a@b.com", crm_record_id: "0031234", crm_source: "HubSpot", attempts: 2 });
+    assert.deepEqual(props, { email: "a@b.com", crm_record_id: "0031234", crm_source: "HubSpot" });
   });
 
   test("only AI-derived properties are Personize-owned", () => {
@@ -787,9 +835,17 @@ describe("crmops row mapping", () => {
 ```typescript
 import { createHash } from "node:crypto";
 import type { CollectionManifest } from "../../core/lib/crm-field-map.js";
-import { STANDARD_COLUMNS } from "./columns.js";
+import { STANDARD_COLUMNS, DEDUPED_AGAINST_STANDARD } from "./columns.js";
 
-const METADATA = new Set(STANDARD_COLUMNS.map((c) => c.name));
+/**
+ * True sync bookkeeping only — never sent to Personize. crm_record_id and
+ * crm_source are deliberately excluded: they are standard columns that are ALSO
+ * legitimate outbound CRM-sourced properties (crm-writeback.ts reads
+ * crm_record_id on the Personize side to know which native CRM record to PATCH),
+ * so a manifest declaring them must have their values reach Personize, not be
+ * silently dropped as if they were queue-internal state.
+ */
+const METADATA = new Set(STANDARD_COLUMNS.map((c) => c.name).filter((n) => !DEDUPED_AGAINST_STANDARD.has(n)));
 
 export type Lane = "properties" | "memorize";
 
