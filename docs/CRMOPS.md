@@ -210,9 +210,21 @@ version:
 record says. `source: "inferred"` and `source: "extracted"` properties are
 Personize's — `sync-in`'s upsert SQL only ever puts those columns in its
 `SET` list (`personizeOwned()` in `rows.ts` filters to exactly those two
-sources; `upsertRowSql()` builds the column list from that filtered set), so
-a CRM-owned column can never be clobbered by what comes back from Personize.
-One column, one direction of truth, always.
+sources; `upsertRowSql()` builds its `ON CONFLICT` update set from that
+filtered set only). The one exception is `manifest.primaryKeyField` itself:
+it's carried in the `INSERT` column list — bound to the same value as
+`record_key` — so a brand-new row is never created with a NULL identity
+column, but it's deliberately left out of the update set, so an existing
+row's identity can never be overwritten by an inbound sync either. Net
+result, a CRM-owned column can never be clobbered by what comes back from
+Personize.
+
+`sync-out` enforces the same rule in reverse: `rowToProperties()` (also in
+`rows.ts`) excludes `personizeOwned()` columns from what it sends outbound,
+so a value `sync-in` wrote locally is never pushed back out to overwrite a
+fresher Personize-side value — and since `contentHash()` is built on
+`rowToProperties()`, a change to a Personize-owned column no longer perturbs
+the outbound content hash either. One column, one direction of truth, always.
 
 ## The 0.6.14 floor
 

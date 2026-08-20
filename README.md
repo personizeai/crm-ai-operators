@@ -436,7 +436,7 @@ Same endpoint, same governance — `subagent` just turns on the agent toolset. R
 
 | Namespace | What it does | Operations |
 |---|---|---|
-| `sync` / `crm` | Mirror + normalize CRM data | `crm.sync-core`, `crm.sync-out`, `crm.sync-schedule`, `sync.normalize-lifecycle`, `sync.pull-engagements`, `sync.push-properties`, `sync.call-transcripts-bulk` |
+| `sync` / `crm` | Mirror + normalize CRM data | `crm.sync-core`, `crm.sync-import`, `crm.sync-out`, `crm.sync-schedule`, `sync.normalize-lifecycle`, `sync.pull-engagements`, `sync.push-properties`, `sync.call-transcripts-bulk` |
 | `crmops` | Postgres interchange layer — bulk CRM data in and out via plain SQL, batched for cost, with loop prevention. See [docs/CRMOPS.md](docs/CRMOPS.md) | `crmops.migrate`, `crmops.sync-out`, `crmops.reap-batches`, `crmops.sync-in`, `crmops.status` |
 | `research` | Enrich contacts/accounts from public sources | `research.account-deep-dive`, `research.contact-background` |
 | `score` | Rank against ICP / lead quality | `score.icp-fit`, `score.lead-quality` |

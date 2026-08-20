@@ -199,11 +199,21 @@ export const crmopsSyncIn: OperationEntry = {
       // next run re-covers the same window instead. A failed fetch must never
       // advance the watermark either, regardless of how many records (0) came back —
       // otherwise a transient SDK/network error would silently skip whatever actually
-      // changed during that window.
-      if (shouldAdvanceWatermark(records.length, limit, fetchFailed)) {
+      // changed during that window. The identical reasoning applies to a per-record
+      // upsert failure (res.failed > 0): syncInBatch's per-record try/catch keeps a
+      // bad record from aborting the whole run, but that record was NOT captured
+      // locally, so the watermark must not advance past it either — otherwise its
+      // Personize-side update would be silently and permanently skipped, resurfacing
+      // only if the record is edited again in Personize.
+      if (shouldAdvanceWatermark(records.length, limit, fetchFailed || res.failed > 0)) {
         await writeWatermark(manifest.slug, "in", fetchStartedAt);
       } else if (fetchFailed) {
         logger.warn("crmops.sync-in: fetch failed, watermark not advanced", { table: manifest.slug });
+      } else if (res.failed > 0) {
+        logger.warn("crmops.sync-in: one or more records failed to upsert, watermark not advanced", {
+          table: manifest.slug,
+          failed: res.failed,
+        });
       } else {
         logger.warn("crmops.sync-in: batch hit the page limit, watermark not advanced", {
           table: manifest.slug,

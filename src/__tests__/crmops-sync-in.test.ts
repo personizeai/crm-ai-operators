@@ -131,4 +131,35 @@ describe("shouldAdvanceWatermark", () => {
   test("a failed fetch overrides an otherwise-advancing record count", () => {
     assert.equal(shouldAdvanceWatermark(3, 500, true), false);
   });
+
+  // crmops-sync-in.ts's run() combines syncInBatch's result with shouldAdvanceWatermark
+  // via `fetchFailed || res.failed > 0` — a per-record upsert failure must gate the
+  // watermark exactly like a whole-fetch failure does, since either way something
+  // that changed was not actually captured. run() itself performs real I/O (DB writes,
+  // SDK fetch) and isn't unit-tested elsewhere in this file (only its pure helpers
+  // are); this test proves the composition of the two real, already-tested functions
+  // the fix relies on, without needing to stand up run()'s full DB/SDK plumbing.
+  test("a per-record upsert failure (syncInBatch's res.failed) gates the watermark the same way a fetch failure does", async () => {
+    const result = await syncInBatch(
+      manifest,
+      [
+        { email: "bad@acme.com", properties: { ai_score: 1 } },
+        { email: "good@acme.com", properties: { ai_score: 2 } },
+      ],
+      {
+        upsert: async (recordKey) => {
+          if (recordKey === "bad@acme.com") throw new Error("invalid input syntax for type json");
+        },
+      },
+    );
+    assert.equal(result.failed, 1, "one record must have failed to upsert");
+
+    // This mirrors the exact call-site expression in crmops-sync-in.ts's run().
+    const fetchFailed = false;
+    assert.equal(
+      shouldAdvanceWatermark(2, 500, fetchFailed || result.failed > 0),
+      false,
+      "the watermark must not advance when any record in the batch failed to upsert, even though the fetch itself succeeded and stayed under the page limit",
+    );
+  });
 });
