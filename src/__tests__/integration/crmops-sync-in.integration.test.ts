@@ -67,4 +67,58 @@ describe("crmops.sync-in (live)", () => {
       // The pool is a singleton - it is closed once per file in after().
     }
   });
+
+  test("stores an array-valued property as real jsonb, not a Postgres array literal", async (t) => {
+    const env = integrationEnv();
+    if (!env.ok) return t.skip(env.reason);
+
+    const { ctx, pool } = await setupIntegration();
+    try {
+      const key = uniqueKey("jsonb");
+      await seedGatewayRecord({ key, properties: { pain_points: ["pricing", "onboarding"] } });
+
+      const { crmopsSyncIn } = await import("../../core/operations/impl/crmops-sync-in.js");
+      await crmopsSyncIn.run({ limit: 200 }, ctx);
+
+      // The regression this guards: node-postgres serializes a bound JS array
+      // as {"alpha","beta"} - a Postgres array literal, which is invalid jsonb.
+      // Reading it back as jsonb proves it was encoded as JSON.
+      const rows = await pool.query(
+        "select pain_points from crmops.contacts where record_key = $1",
+        [key],
+      );
+      assert.equal(rows.rowCount, 1);
+      const value = rows.rows[0].pain_points;
+      const parsed = typeof value === "string" ? JSON.parse(value) : value;
+      assert.deepEqual(parsed, ["pricing", "onboarding"]);
+    } finally {
+      // The pool is a singleton - it is closed once per file in after().
+    }
+  });
+
+  test("a newly inserted row carries its primary-key column, never a NULL identity", async (t) => {
+    const env = integrationEnv();
+    if (!env.ok) return t.skip(env.reason);
+
+    const { ctx, pool } = await setupIntegration();
+    try {
+      const key = uniqueKey("pkcol");
+      await seedGatewayRecord({ key, properties: { ai_score: 5 } });
+
+      const { crmopsSyncIn } = await import("../../core/operations/impl/crmops-sync-in.js");
+      await crmopsSyncIn.run({ limit: 200 }, ctx);
+
+      // The regression this guards: upsertRowSql omitted the manifest's
+      // primaryKeyField from its INSERT column list, so inbound-created rows
+      // had a NULL email and could never be keyed on the way back out.
+      const rows = await pool.query(
+        "select email, record_key from crmops.contacts where record_key = $1",
+        [key],
+      );
+      assert.equal(rows.rowCount, 1);
+      assert.equal(rows.rows[0].email, key, "the primary-key column must be populated on insert");
+    } finally {
+      // The pool is a singleton - it is closed once per file in after().
+    }
+  });
 });
