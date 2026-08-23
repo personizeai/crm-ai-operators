@@ -1,9 +1,10 @@
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
-import { integrationEnv, setupIntegration, seedGatewayRecord, closePool, uniqueKey } from "./helpers.js";
+import { integrationEnv, setupIntegration, seedGatewayRecord, closePool, uniqueKey, cleanupTestRows } from "./helpers.js";
 
 describe("crmops.sync-in (live)", () => {
   after(async () => {
+    await cleanupTestRows(["syncin", "ownership", "jsonb", "pkcol"]);
     await closePool();
   });
 
@@ -120,5 +121,28 @@ describe("crmops.sync-in (live)", () => {
     } finally {
       // The pool is a singleton - it is closed once per file in after().
     }
+  });
+
+  test("a second consecutive run fetches nothing new - the watermark really is incremental", async (t) => {
+    const env = integrationEnv();
+    if (!env.ok) return t.skip(env.reason);
+
+    const { ctx } = await setupIntegration();
+
+    const { crmopsSyncIn } = await import("../../core/operations/impl/crmops-sync-in.js");
+    // First run drains whatever is outstanding and advances the watermark.
+    await crmopsSyncIn.run({ limit: 500 }, ctx);
+    // Nothing is seeded in between, so a correctly incremental second run must
+    // find nothing at all. If the watermark were ignored (or never read), this
+    // would re-fetch the whole table and report a non-zero count - which is
+    // exactly the failure mode no other assertion in this file can detect.
+    const second = await crmopsSyncIn.run({ limit: 500 }, ctx);
+
+    assert.equal(second.ok, true, `sync-in failed: ${second.summary}`);
+    assert.equal(
+      Number((second.metrics as any)?.written ?? -1),
+      0,
+      `a second consecutive run must write nothing; metrics: ${JSON.stringify(second.metrics)}`,
+    );
   });
 });

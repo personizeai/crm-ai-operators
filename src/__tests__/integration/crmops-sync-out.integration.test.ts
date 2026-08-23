@@ -1,9 +1,10 @@
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
-import { integrationEnv, setupIntegration, closePool, uniqueKey } from "./helpers.js";
+import { integrationEnv, setupIntegration, closePool, uniqueKey, cleanupTestRows } from "./helpers.js";
 
 describe("crmops.sync-out (live)", () => {
   after(async () => {
+    await cleanupTestRows(["syncout", "loopstop"]);
     await closePool();
   });
 
@@ -23,7 +24,7 @@ describe("crmops.sync-out (live)", () => {
       );
 
       const { crmopsSyncOut } = await import("../../core/operations/impl/crmops-sync-out.js");
-      const res = await crmopsSyncOut.run({ limit: 50 }, ctx);
+      const res = await crmopsSyncOut.run({ batch_size: 50 }, ctx);
       assert.equal(res.ok, true, `sync-out failed: ${res.summary}`);
 
       const rows = await pool.query(
@@ -60,11 +61,11 @@ describe("crmops.sync-out (live)", () => {
       );
 
       const { crmopsSyncOut } = await import("../../core/operations/impl/crmops-sync-out.js");
-      await crmopsSyncOut.run({ limit: 50 }, ctx);
+      await crmopsSyncOut.run({ batch_size: 50 }, ctx);
 
       // Re-arm the row without changing its content; the hash must stop it.
       await pool.query("update crmops.contacts set sync_state = 'pending' where record_key = $1", [key]);
-      const second = await crmopsSyncOut.run({ limit: 50 }, ctx);
+      const second = await crmopsSyncOut.run({ batch_size: 50 }, ctx);
 
       assert.equal(second.ok, true);
       assert.ok(

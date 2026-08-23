@@ -83,3 +83,24 @@ export async function closePool(): Promise<void> {
     // Already ended, or never created because every test skipped.
   }
 }
+
+/**
+ * Remove rows created by a test run. Fixture rows are forced to sync_state
+ * 'pending' by a BEFORE trigger, so anything left behind is claimed by later
+ * sync-out runs and written to the live gateway as junk. DELETE is not affected
+ * by that trigger, so this is the reliable way to keep the shared queue clean.
+ */
+export async function cleanupTestRows(prefixes: string[]): Promise<void> {
+  if (!process.env.CRMOPS_DATABASE_URL || prefixes.length === 0) return;
+  try {
+    const { crmopsPool } = await import("../../adapters/crmops/pool.js");
+    const pool = crmopsPool();
+    for (const table of ["contacts", "companies"]) {
+      for (const prefix of prefixes) {
+        await pool.query(`delete from crmops.${table} where record_key like $1`, [`${prefix}-%`]);
+      }
+    }
+  } catch {
+    // Best-effort cleanup; never fail a test run because teardown could not run.
+  }
+}

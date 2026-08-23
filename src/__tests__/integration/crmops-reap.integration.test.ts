@@ -1,9 +1,10 @@
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
-import { integrationEnv, setupIntegration, closePool, uniqueKey } from "./helpers.js";
+import { integrationEnv, setupIntegration, closePool, uniqueKey, cleanupTestRows } from "./helpers.js";
 
 describe("crmops.reap-batches (live)", () => {
   after(async () => {
+    await cleanupTestRows(["reap"]);
     await closePool();
   });
 

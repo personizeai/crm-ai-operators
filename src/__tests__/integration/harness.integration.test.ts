@@ -28,4 +28,17 @@ describe("integration harness", () => {
   test("uniqueKey does not collide", () => {
     assert.notEqual(uniqueKey("a"), uniqueKey("a"));
   });
+
+  test("CI must never pass this suite vacuously", () => {
+    // Locally, skipping is correct: not every developer runs live infrastructure.
+    // In CI the integration job exists solely to exercise it, so a missing or
+    // mistyped env var must fail loudly instead of silently skipping every test
+    // and exiting 0.
+    if (!process.env.CI) return;
+    const env = integrationEnv();
+    assert.ok(
+      env.ok,
+      `CI ran the integration suite without live infrastructure configured: ${env.ok ? "" : env.reason}`,
+    );
+  });
 });
