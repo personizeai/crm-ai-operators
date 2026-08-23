@@ -250,6 +250,38 @@ below it:
 Hosted Personize has no equivalent floor — this only applies to private-mode
 deployments running the self-hosted gateway.
 
+## Testing
+
+Unit tests (`npm test`) cover the pure logic: column modelling, SQL generation,
+row mapping, queue arithmetic. They need no infrastructure.
+
+The integration suite (`npm run test:integration`) is what actually guards this
+feature. It drives the real operation entry points against a real Postgres and a
+real Personize gateway, because every Critical bug found in review — a silent
+`sync-in` no-op, a shared trigger function reporting the wrong table, JS arrays
+encoded as Postgres array literals instead of jsonb — passed the unit suite and
+was caught only by live infrastructure.
+
+Bring the stack up and run it:
+
+    docker compose -f docker-compose.ci.yml up -d --wait
+    CRMOPS_DATABASE_URL=postgres://personize:personize@localhost:5470/crmops_citest \
+    PERSONIZE_MODE=private \
+    PERSONIZE_GATEWAY_URL=http://localhost:3070 \
+    PERSONIZE_GATEWAY_KEY=local-validation-key-0700-donotship \
+      npm run test:integration
+    docker compose -f docker-compose.ci.yml down -v
+
+Wait until the gateway is ready (poll `curl -fsS http://localhost:3070/version`) before
+running the suite. Without that environment the suite skips cleanly rather than failing, so
+`npm run test:integration` is safe to run anywhere. CI runs it on every pull
+request via the `integration` job, using the same compose file.
+
+The gateway image is public and needs no credentials. No LLM key is configured,
+so the model-free property lane works while the memorize/batch lane fails by
+design — batch coverage asserts on job submission and failure settlement, not on
+model output.
+
 ## Known limitations
 
 ### 1. `deals`, `products`, and `engagements` are keyed wrong
