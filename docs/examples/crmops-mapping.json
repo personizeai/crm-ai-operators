@@ -1,0 +1,87 @@
+{
+  "$comment": "How crmops columns map to CRM fields and Personize properties. Copy a block into manifests/local/collections/<slug>.json to customize. Adding a property here adds a PG column, a Personize collection property, and (when writeback is true) a namespaced CRM field.",
+  "entity": {
+    "slug": "contacts",
+    "table": "crmops.contacts",
+    "primaryKeyField": "email",
+    "personizeEntityType": "contact",
+    "interchange": true
+  },
+  "directionRules": {
+    "source=crm": "You (or your ETL) own it. Written to Personize on sync-out. NEVER overwritten by sync-in.",
+    "source=extracted": "Personize extracts it from `content`. Written back into your table by sync-in.",
+    "source=inferred": "Personize infers it. Written back into your table by sync-in.",
+    "writeback=true": "Also pushed to the CRM's namespaced field (personize_* on HubSpot, Personize_*__c on Salesforce)."
+  },
+  "columns": [
+    {
+      "pgColumn": "email",
+      "systemName": "email",
+      "type": "text",
+      "source": "crm",
+      "writeback": false,
+      "crmFields": { "hubspot": "email", "salesforce": "Email" },
+      "note": "primaryKeyField - becomes record_key, normalized to lowercase and trimmed"
+    },
+    {
+      "pgColumn": "job_title",
+      "systemName": "job_title",
+      "type": "text",
+      "source": "extracted",
+      "writeback": true,
+      "crmFields": { "hubspot": "jobtitle", "salesforce": "Title" },
+      "note": "matches manifests/core/collections/contacts.json - Personize extracts job_title from `content`, sync-in writes it back into your table, and writeback pushes it to the CRM field above"
+    },
+    {
+      "pgColumn": "ai_score",
+      "systemName": "ai_score",
+      "type": "number",
+      "source": "inferred",
+      "writeback": true,
+      "note": "Personize writes this back into your table on sync-in, and onto the CRM record as personize_ai_score"
+    },
+    {
+      "pgColumn": "buying_stage",
+      "systemName": "buying_stage",
+      "type": "text",
+      "source": "extracted",
+      "writeback": true,
+      "note": "extracted from the `content` column by the memorize lane"
+    }
+  ],
+  "standardColumns": {
+    "record_key": "normalized identity, unique per table, derived from primaryKeyField",
+    "content": "raw text you land here. Non-empty => the row takes the batched memorize lane (costs tokens). Empty => model-free properties lane (free).",
+    "memorize_mode": "auto | properties | memorize. auto decides on content. Force per row.",
+    "batch_job_id": "the async batch job this row is parked against",
+    "sync_state": "pending | in_progress | batch_pending | synced | failed",
+    "attempts": "retry counter, drives capped exponential backoff",
+    "next_attempt_at": "not retried before this time",
+    "content_hash": "hash of business columns + content; an unchanged row is skipped and costs nothing",
+    "origin": "external (you or your ETL) | personize (written by sync-in)",
+    "payload": "jsonb escape hatch for anything not worth a column"
+  },
+  "addingACustomEntity": {
+    "step1": "Create manifests/local/collections/tickets.json with slug, primaryKeyField, interchange: true, and your properties.",
+    "step2": "Run the crmops.migrate operation. crmops.tickets is created with your columns plus the standard contract.",
+    "step3": "Insert rows. Both sync directions and the dispatch events pick it up with no code change.",
+    "example": {
+      "name": "Tickets",
+      "slug": "tickets",
+      "primaryKeyField": "ticket_id",
+      "interchange": true,
+      "properties": [
+        { "propertyName": "Ticket ID", "systemName": "ticket_id", "type": "text", "source": "crm", "writeback": false },
+        { "propertyName": "Subject", "systemName": "subject", "type": "text", "source": "crm", "writeback": false },
+        { "propertyName": "Priority", "systemName": "priority", "type": "options", "source": "crm", "writeback": false },
+        { "propertyName": "Churn Risk", "systemName": "churn_risk", "type": "number", "source": "inferred", "writeback": true }
+      ]
+    }
+  },
+  "addingAColumnToAnExistingEntity": {
+    "step1": "Copy the core manifest to manifests/local/collections/<slug>.json (local overrides core per file).",
+    "step2": "Add your property to the properties array.",
+    "step3": "Run crmops.migrate. The column is added with ADD COLUMN IF NOT EXISTS - existing data is untouched.",
+    "note": "Columns are never dropped or retyped by the tool, so columns you add directly in SQL also survive."
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Deals",
+  "slug": "deals",
+  "description": "Sales opportunities mirrored for AI scoring and forecasting.",
+  "primaryKeyField": "deal_id",
+  "interchange": true,
+  "crmSync": { "entityType": "deal", "standard": true },
+  "properties": [
+    { "propertyName": "Deal ID", "systemName": "deal_id", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "hs_object_id", "salesforce": "Id" }, "description": "Native CRM deal id." },
+    { "propertyName": "Deal Name", "systemName": "deal_name", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "dealname", "salesforce": "Name" }, "description": "Deal name." },
+    { "propertyName": "Amount", "systemName": "amount", "type": "number", "source": "crm", "writeback": false, "crmFields": { "hubspot": "amount", "salesforce": "Amount" }, "description": "Deal value." },
+    { "propertyName": "Stage", "systemName": "stage", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "dealstage", "salesforce": "StageName" }, "description": "Pipeline stage." },
+    { "propertyName": "Close Date", "systemName": "close_date", "type": "date", "source": "crm", "writeback": false, "crmFields": { "hubspot": "closedate", "salesforce": "CloseDate" }, "description": "Expected or actual close date." },
+    { "propertyName": "Company Domain", "systemName": "company_domain", "type": "text", "source": "crm", "writeback": false, "description": "Domain of the associated account." },
+    { "propertyName": "Win Likelihood", "systemName": "win_likelihood", "type": "number", "source": "inferred", "writeback": true, "description": "0-100 AI estimate of win probability." },
+    { "propertyName": "Risk Summary", "systemName": "risk_summary", "type": "text", "source": "inferred", "writeback": true, "description": "Biggest risk to this deal, one sentence." },
+    { "propertyName": "Next Best Action", "systemName": "next_best_action", "type": "text", "source": "inferred", "writeback": true, "description": "Recommended next step." }
+  ]
+}

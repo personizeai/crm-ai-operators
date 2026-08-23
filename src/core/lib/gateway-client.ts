@@ -106,6 +106,18 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
       }
     },
 
+    // Gateway-only: GET /version. Hosted's real SDK class has no such method,
+    // so callers must guard with PERSONIZE_MODE === "private" before calling it.
+    async version() {
+      try {
+        const res = await http.get("/version");
+        return { success: true, data: { version: String(res?.version ?? "") } };
+      } catch (error) {
+        logger.warn("gateway.version failed", { error: errMsg(error) });
+        return { success: false, data: undefined };
+      }
+    },
+
     // ---- filtered record query (recall.ts) --------------------------------
     // recall.ts calls client.retrieve({ mode: "filter", filters }) and reads
     // res.records + res.pagination.totalMatched. The gateway wants the filter
@@ -193,6 +205,18 @@ export function createGatewayClient(opts: GatewayClientOptions): any {
         });
         const jobId = resp?.jobId ?? resp?.data?.jobId ?? "unknown";
         return { data: { eventId: jobId, trackingId: jobId } };
+      },
+
+      // Async bulk memorize. `batch: true` is the per-request cost-saving flag.
+      async saveBulk(payload: { items: unknown[]; batch?: boolean }) {
+        const resp = await http.post("/memory/save/bulk", { items: payload.items, batch: payload.batch === true });
+        return { jobId: resp?.jobId, accepted: resp?.accepted ?? 0, deduped: resp?.deduped ?? 0 };
+      },
+
+      // Job status for parked batch rows.
+      async job(jobId: string) {
+        const resp = await http.get(`/memory/jobs/${encodeURIComponent(jobId)}`);
+        return { jobId, status: resp?.status, total: resp?.total ?? 0, done: resp?.done ?? 0, failed: resp?.failed ?? 0 };
       },
     },
 

@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 jobs:
   typecheck:
@@ -30,3 +29,36 @@ jobs:
           cache: "npm"
       - run: npm ci
       - run: npm test
+
+  integration:
+    name: Integration tests (live Postgres + gateway)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Start Postgres + gateway
+        run: docker compose -f docker-compose.ci.yml up -d --wait
+      - name: Wait for the gateway to serve
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3070/version >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          echo "gateway did not become ready"; exit 1
+      - name: Run integration suite
+        run: npm run test:integration
+        env:
+          CRMOPS_DATABASE_URL: postgres://personize:personize@localhost:5470/crmops_citest
+          PERSONIZE_MODE: private
+          PERSONIZE_GATEWAY_URL: http://localhost:3070
+          PERSONIZE_GATEWAY_KEY: local-validation-key-0700-donotship
+      - name: Gateway logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.ci.yml logs gateway
+      - name: Tear down
+        if: always()
+        run: docker compose -f docker-compose.ci.yml down -v

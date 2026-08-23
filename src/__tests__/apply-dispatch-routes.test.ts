@@ -25,7 +25,7 @@ describe("applyDispatchRoutes", () => {
     // time, same as apply-manifests.ts, so this only reflects the repo's own
     // manifests — not an arbitrary directory).
     const result = await applyDispatchRoutes(true);
-    assert.equal(result.created + result.updated + result.skipped, 3, "the 3 seed routes are all accounted for");
+    assert.equal(result.created + result.updated + result.skipped, 4, "the 4 seed routes are all accounted for");
     assert.ok(result.details.every((d) => typeof d === "string"), "details are strings");
   });
 });

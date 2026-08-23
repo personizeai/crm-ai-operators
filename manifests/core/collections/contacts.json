@@ -5,6 +5,8 @@
   "icon": "user",
   "color": "#2563EB",
   "primaryKeyField": "email",
+  "interchange": true,
+  "crmSync": { "entityType": "contact", "standard": true },
   "properties": [
     { "propertyName": "Email", "systemName": "email", "type": "text", "autoSystem": false, "source": "crm", "writeback": false, "crmFields": { "hubspot": "email", "salesforce": "Email" }, "description": "Primary email address from the connected CRM." },
     { "propertyName": "First Name", "systemName": "first_name", "type": "text", "autoSystem": false, "source": "crm", "writeback": false, "crmFields": { "hubspot": "firstname", "salesforce": "FirstName" }, "description": "Contact first name." },

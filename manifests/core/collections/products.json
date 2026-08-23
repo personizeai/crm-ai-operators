@@ -1,0 +1,16 @@
+{
+  "name": "Products",
+  "slug": "products",
+  "description": "Sellable products or SKUs used to ground recommendations and proposals.",
+  "primaryKeyField": "product_code",
+  "interchange": true,
+  "crmSync": { "entityType": "product", "standard": true },
+  "properties": [
+    { "propertyName": "Product Code", "systemName": "product_code", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "hs_sku", "salesforce": "ProductCode" }, "description": "SKU or product code." },
+    { "propertyName": "Product Name", "systemName": "product_name", "type": "text", "source": "crm", "writeback": false, "crmFields": { "hubspot": "name", "salesforce": "Name" }, "description": "Product name." },
+    { "propertyName": "Price", "systemName": "price", "type": "number", "source": "crm", "writeback": false, "crmFields": { "hubspot": "price", "salesforce": "UnitPrice" }, "description": "List price." },
+    { "propertyName": "Category", "systemName": "category", "type": "text", "source": "crm", "writeback": false, "description": "Product category or line." },
+    { "propertyName": "Ideal Customer", "systemName": "ideal_customer", "type": "text", "source": "inferred", "writeback": true, "description": "Who this fits best, inferred from won deals." },
+    { "propertyName": "Positioning Notes", "systemName": "positioning_notes", "type": "text", "source": "inferred", "writeback": true, "description": "How to position against alternatives." }
+  ]
+}

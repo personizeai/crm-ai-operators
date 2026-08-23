@@ -1,0 +1,36 @@
+# Live infrastructure for the crmops integration suite (npm run test:integration).
+# Used unchanged by CI and by developers locally.
+#
+#   docker compose -f docker-compose.ci.yml up -d --wait
+#   npm run test:integration
+#   docker compose -f docker-compose.ci.yml down -v
+#
+# The gateway image is a public package and pulls with no credentials.
+# GATEWAY_DEV_NO_LICENSE skips licensing; no LLM key is configured, so the
+# model-free property lane works and the memorize lane fails by design.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: personize
+      POSTGRES_PASSWORD: personize
+      POSTGRES_DB: crmops_citest
+    ports:
+      - "5470:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U personize -d crmops_citest"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  gateway:
+    image: ghcr.io/personizeai/personize-gateway:0.7.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://personize:personize@postgres:5432/crmops_citest
+      GATEWAY_API_KEY: local-validation-key-0700-donotship
+      GATEWAY_DEV_NO_LICENSE: "true"
+    ports:
+      - "3070:3000"

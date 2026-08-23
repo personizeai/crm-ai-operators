@@ -66,6 +66,12 @@ playground's F5 finding, and it keeps the engine working against gateways older 
 0.6.14. Custom-key identity is now available if you need it — just don't mix kinds for
 the same record.
 
+The `crmops` Postgres interchange layer (see [docs/CRMOPS.md](CRMOPS.md)) has the
+same 0.6.14 floor and the same identity rule for its two email/domain-keyed tables
+(`contacts`, `companies`) — but its three CRM-id-keyed tables (`deals`, `products`,
+`engagements`) currently hard-code `email` as well, which is wrong for them and is
+tracked as a known limitation in that doc rather than fixed here.
+
 ## What works, and what's hosted-only
 
 Capability flags (`src/core/config.ts`) gate features by backend. Operations

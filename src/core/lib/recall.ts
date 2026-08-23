@@ -71,10 +71,10 @@ function toCondition(c: LegacyCondition): RetrieveFilterCondition {
 // both `domain` and `website_url`, which operations read interchangeably).
 // Verified against the live test org (record envelope uses capital-R `Result`).
 // -----------------------------------------------------------------------------
-function flattenRecord(rec: Record<string, unknown>): Record<string, unknown> {
+/** Unwrap the engine's { Result, History } property-value wrapper into plain values. */
+export function unwrapProperties(props: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  const props = (rec?.properties ?? {}) as Record<string, any>;
-  for (const [k, v] of Object.entries(props)) {
+  for (const [k, v] of Object.entries((props ?? {}) as Record<string, any>)) {
     if (v && typeof v === "object") {
       if ("Result" in v) out[k] = v.Result;
       else if (Array.isArray((v as any).History)) {
@@ -84,6 +84,11 @@ function flattenRecord(rec: Record<string, unknown>): Record<string, unknown> {
       out[k] = v;
     }
   }
+  return out;
+}
+
+function flattenRecord(rec: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = unwrapProperties((rec?.properties ?? {}) as Record<string, unknown>);
   const ck = (rec?.crm_keys ?? {}) as Record<string, unknown>;
   if (ck.email != null && out.email === undefined) out.email = ck.email;
   if (ck.websiteUrl != null) {

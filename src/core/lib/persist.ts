@@ -40,6 +40,9 @@ const SLUG_FOR_TYPE: Record<string, string> = {
   signal: "signals",
   project: "projects",
   task: "tasks",
+  deal: "deals",
+  product: "products",
+  engagement: "engagements",
 };
 
 export interface WriteTarget {
