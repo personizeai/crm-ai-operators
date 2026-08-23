@@ -279,8 +279,9 @@ request via the `integration` job, using the same compose file.
 
 The gateway image is public and needs no credentials. No LLM key is configured,
 so the model-free property lane works while the memorize/batch lane fails by
-design — batch coverage asserts on job submission and failure settlement, not on
-model output.
+design: `crmops-reap.integration.test.ts` submits a batch job with no LLM key,
+confirms it settles as failed, and asserts that `crmops.reap-batches` re-queues
+the row with `content_hash` cleared rather than marking it synced.
 
 ## Known limitations
 
