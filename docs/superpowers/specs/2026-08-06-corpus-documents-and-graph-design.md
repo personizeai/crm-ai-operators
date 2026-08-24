@@ -1,7 +1,7 @@
 # Corpus Documents & Relationship Graph — Design Spec
 
 **Date:** 2026-08-06
-**Status:** Design — approved for planning
+**Status:** Design — approved for planning, **amended 2026-08-24** (see "Amendment — 2026-08-24" at the end; Components 2 and 3 require a re-review checkpoint before implementation planning)
 **Scope:** Add the two missing layers of the Personize model to crm-ai-operators — customer **documents** and the relationship **graph** — and make the repo demonstrate them to a cross-industry, lead-facing audience.
 
 ---
@@ -104,7 +104,7 @@ Documents are not a fourth place to put things. They are **the middle layer wher
   Encounter Record              one per source artifact
   (sectioned · verbatim-preserving · section-addressable)
         │
-        ├── ② context.create(…, recordIds:[contact, company, deal])   the document
+        ├── ② save({shape:'document', …}) + record target               the document
         ├── ③ setProperties(sections → typed properties)              upsert · no AI · verbatim
         ├── ④ relations[] on the same upsert                          ## Participants → edges
         ├── ⑤ saveRecords(tasks)                                      ## Action items → tasks
@@ -124,11 +124,55 @@ Documents are not a fourth place to put things. They are **the middle layer wher
 
 **Provenance throughout.** Every projected property carries its document id and section header. Every derived edge carries `evidenceDocumentIds`. `budget_confirmed = true` points at the sentence that says so.
 
-### Why projection beats `enrich`
+### Why projection beats native extraction
 
-`shape:'document'` + `options.enrich:true` is the native "properties without shredding" mode and it works. But extraction is scored and thresholded — `maxProperties` (15–50) and `minPropertyScore` (0.2–0.4) by tier — so you receive the top-N properties by embedding similarity, not the properties you declared. Section→property projection is a contract: you get what the manifest names, or a visible gap. It is also deterministic, human-correctable, provenanced, and cheaper.
+> **Amended 2026-08-24.** The original version of this section argued against
+> `options.enrich`, describing it as a scored, thresholded property-extraction
+> mode (`maxProperties` 15–50, `minPropertyScore` 0.2–0.4). **That description was
+> wrong, and it was wrong when written** — not merely overtaken by events.
+> `options.enrich` maps to `aiExtraction`
+> (`save-dispatcher.ts:239`), which rewrites the document's own content into
+> optimized markdown and derives retrieval metadata (trigger keywords, synthetic
+> queries, tags). It never writes typed properties on a linked record at all. The
+> scored mechanism cited lives in the unrelated shortform/memorizePro atomic path
+> (`property-selector.service.ts`). The argument below replaces it, against the
+> real competitor.
 
-`enrich` remains the documented fallback for teams who want the one-call version, and the repo will show both.
+The native competitor is **`options.extractProperties`**, which shipped in gateway
+`0.6.11` (2026-08-08), after this spec was written. It is a third mechanism,
+distinct from both `enrich` and the shortform selector: `shape:'document'` +
+`options.extractProperties:true` + `options.collectionIds:[…]` + a record target.
+Its extraction is **declared, not scored** — `buildCollectionSpecs` targets every
+non-deleted property in the named collections, one LLM call per collection, with
+no embedding-similarity ranking anywhere in the path.
+
+That concedes the largest point this section used to claim. "You get what you
+declared, not a similarity-ranked sample" is no longer a differentiator: native
+extraction now offers the same guarantee. Three narrower advantages survive, and
+they are the honest case for projection:
+
+1. **Sentence-level provenance.** `extractProperties` reads raw document content,
+   so a returned property has no pointer back to the text that produced it.
+   Projection runs from a parsed, section-addressed encounter record, so
+   `budget_confirmed = true` can point at the sentence that says so. If provenance
+   is not required for a given collection, this advantage is worth nothing.
+2. **Per-field gap visibility.** Projection's contract is "the manifest names it,
+   or you see a visible gap." `extractProperties` returns whatever it found across
+   the whole collection, with no per-field signal distinguishing "absent from the
+   source" from "not extracted."
+3. **Structural pairing.** Pain→claim adjacency, stance, and "the timeline slipped
+   twice" deltas come from the section schema. Native extraction has no pairing or
+   delta model.
+
+Against those, `extractProperties` costs one LLM call **per collection** inside the
+request (capped at 5, each with its own timeout, all before the response returns),
+versus one pass across the whole section schema.
+
+**This is now a genuine fork, not a settled question.** For collections where
+provenance and gap-visibility are not required, `ingest.corpus` could delegate
+steps ② and ③ of the pipeline to a single native call and skip
+`projectToProperties` entirely. The likely resolution is per-collection rather than
+global — see Open Question 2 in the amendment note at the end of this spec.
 
 ### Atoms are not switched off — they are earned
 
@@ -334,6 +378,23 @@ Core set: `works_at` (adopt the system name; delete `belongs_to`), `reports_to`,
 ### 2.1 `src/core/lib/documents.ts`
 
 Sibling to `persist.ts`, same conventions: fail-soft, logged, no throw into operation code.
+
+> **Amended 2026-08-24 — these signatures target a retiring API.** Four of the
+> functions below are annotated against `context.*` CRUD (`context.create`,
+> `context.update({updateMode:'section'})`, `context.getSection`, `context.list`).
+> That endpoint family is being **retired** in favour of the unified
+> `/memory/save` + `/memory/retrieve` surface. Every one of them must be
+> re-expressed against the unified endpoint before Component 2 is implemented —
+> this is a correctness issue for an implementer, not a style preference.
+>
+> The unified surface already carries the needed primitives: `shape:'document'`
+> for creation, and retrieval via `sources:{documents:true}` with `mode:'fetch'`
+> taking `documentIds`/`sectionIds`. **Unverified:** whether
+> `sectionHeader`/`updateMode`/`targetIds` — currently reachable through the
+> dispatcher's pass-through — are the intended long-term section-merge mechanism
+> on the unified surface. `mergeIntoDossier` and `readDossierSection` depend
+> entirely on that answer, and the "roll up by section-merge" argument depends on
+> them. Confirm before implementing, not after.
 
 ```ts
 loadDocumentTypes(): Promise<Map<string, DocumentTypeManifest>>   // manifest, cached per process
@@ -552,7 +613,11 @@ Resolve these against the live API before implementation. Each has a fallback, s
 
 ## Success criteria
 
-1. `grep -rn "context.create" src/core/operations/` returns hits — the registry's promise is kept.
+1. A document write exists in `src/core/operations/` — the registry's promise is kept.
+   *(Amended 2026-08-24: the original criterion grepped for `context.create`. That
+   endpoint family is being retired; the check must target the unified
+   `shape:'document'` save instead. Grepping for the retiring symbol would now
+   pass only if the implementation were written against the wrong API.)*
 2. An engineer reads `examples/comparison/README.md` with no account and understands the argument in under two minutes.
 3. `setup.apply --pack support` produces a working vertical with **zero operation code changed**.
 4. `graph.blast-radius` answers a question no property query can, in one call.
@@ -576,3 +641,93 @@ Resolve these against the live API before implementation. Each has a fallback, s
 5. **Lead-facing layer** (Component 4) — comparison, packs, docs.
 
 Steps 0 and 1 are independently shippable and carry no risk to existing users. Steps 2 and 3 are specced and planned together: the manifest schema is defined by what the pipeline consumes. The documentation audit (Component 0.6) is not a final step — each file is updated in the step that makes its content true.
+
+---
+
+## Amendment — 2026-08-24
+
+This spec was written on 2026-08-06. Since then the backend shipped a capability
+the spec could not assume, and one of the spec's own factual premises turned out
+to be wrong. The four-layer model, Component 0 (levels/compatibility),
+Component 1 (manifest widening) and Component 4 (comparison/packs) survive
+intact and remain the bulk of this design's value. **Components 2 and 3 need a
+re-review before implementation planning.** The Phase A plan is unaffected and
+can proceed independently — it touches none of this.
+
+### What shipped
+
+`options.extractProperties` — gateway **0.6.11** (2026-08-08); current release
+**0.7.1**. On `POST /memory/save` with `shape:'document'`, plus
+`options.collectionIds:[…]` (max 5) and a record target
+(`recordId|email|websiteUrl|customKey`). Extraction is **declared, not scored**.
+Default **on** in gateway/Private mode, **off** in the SaaS backend.
+
+Verified behaviour, from source and from a live 0.7.0 gateway:
+
+- **It is synchronous.** Extraction is awaited inline and the result returns in
+  the same response. There is no job id and no polling.
+- **Extraction failure never fails the request.** The document is already
+  committed, so the response is **HTTP 200** with the real outcome in
+  `data.propertyExtraction.status` — `'ok' | 'skipped' | 'failed'`. **Any client
+  that treats 200 as success will silently record writes that never happened.**
+  Whoever implements `ingest.corpus` must branch on that field.
+- **Document saves require an LLM key**, unlike the model-free property path.
+- `shape:'document'` additionally requires `name` and `documentType`.
+
+### What was already wrong before it shipped
+
+The original "Why projection beats `enrich`" argument attributed scored,
+thresholded property extraction to `options.enrich`. `enrich` maps to
+`aiExtraction`, which rewrites document content and derives retrieval metadata;
+it never wrote typed properties. The scoring cited belongs to the unrelated
+shortform/memorizePro path. That section has been rewritten in place against the
+real competitor — see "Why projection beats native extraction".
+
+### Graph extraction is not available on the document path
+
+`document-property-extraction.ts` passes `smartGraph: false` with the comment
+*"v1 emits no graph edges from this path"*, and a test pins it. This is a
+deliberate v1 scope decision, not a gap. **Declared** `relations[]` do ride the
+same save, synchronously and free of extra charge.
+
+The practical consequence, which sharpens Component 3:
+
+- **Self-generated content** — research briefs, call summaries, anything an agent
+  in this repo authored — needs no server-side extraction. The agent that wrote
+  the text already knows the entities it found and can emit them as declared
+  `relations[]` on the same save. Paying a second LLM pass to re-discover
+  entities from text we just generated costs more and is less accurate.
+- **Third-party artifacts** — PDFs, contracts, transcripts we did not author —
+  are where nothing can be declared in advance, and are therefore the real
+  justification for server-side graph extraction. That is a backend backlog item,
+  and the machinery already exists one path over (`runExtraction` accepts
+  `smartGraph`; the import path surfaces it to callers), so it is likely
+  plumbing rather than a new subsystem — **unverified**, worth scoping properly.
+
+Component 3 should be planned on declared edges only. Nothing in it should block
+on backend graph extraction.
+
+### Open questions the owner must resolve before Component 2
+
+1. **Is `enrich` a comparison point at all?** Now that its real behaviour is
+   understood, it may belong in content-authoring guidance rather than the
+   corpus-ingestion decision rule.
+2. **`extractProperties` vs hand-rolled `projectToProperties` — which is
+   canonical for `ingest.corpus`?** Most likely per-collection rather than
+   global, driven by a `mode: 'declared' | 'native'` switch on the manifest's
+   `projections` block. This changes `documents.ts`'s API surface and must be an
+   explicit decision.
+3. **`context.*` retirement.** Every function signature in §2.1 targets the
+   retiring surface and needs a unified-endpoint replacement. Specifically
+   unverified: whether `sectionHeader`/`updateMode`/`targetIds` are the intended
+   long-term section-merge mechanism. `mergeIntoDossier` and `readDossierSection`
+   — and therefore the whole roll-up-by-section-merge argument — depend on that
+   answer.
+4. **The 5-collection cap** on `extractProperties` versus a doc-type projecting
+   into `companies`, `contacts` and `tasks` at once. Not addressed anywhere in
+   this spec.
+5. **SaaS default-off.** Component 4's lead-facing demo assumes `ingest.corpus`
+   works against the hosted backend, where the flag defaults off. Does the demo
+   require requesting the flag, or does `ingest.corpus` need a documented
+   fallback? (The document save itself appears unaffected by the flag — only the
+   extraction sub-step is gated — but confirm rather than assume.)
