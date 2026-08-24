@@ -661,23 +661,34 @@ can proceed independently — it touches none of this.
 `options.collectionIds:[…]` (max 5) and a record target
 (`recordId|email|websiteUrl|customKey`). Extraction is **declared, not scored**.
 
-**Two gates, not one — and this is a trap.** Extraction runs only inside the
-`DOCUMENT_NEW_STORE_ENABLED` branch of `contextSaveHandler`; with that gate off
-the request short-circuits to `smartUpdate` and **the response carries no
-`propertyExtraction` key at all** — a silent no-op, not an error.
+**Availability is per-surface, and the unified endpoint is the gap.** SaaS and
+the gateway are built from the same source but do not share these handlers, so
+support differs by surface:
 
-- `FEATURE_DOC_PROPERTY_EXTRACTION` — SaaS default **off**; the gateway sets it
-  **on** (`gateway-config.ts:147`).
-- `DOCUMENT_NEW_STORE_ENABLED` (legacy alias `CONTEXT_NEW_STORE`) — defaults
-  **off**, and **the gateway never sets it**. `.env.example:104` ships
-  `CONTEXT_NEW_STORE=true`, so deployments derived from that template are fine;
-  a minimal gateway install that sets only `DATABASE_URL`/`GATEWAY_API_KEY` is
-  not.
+| Surface | `extractProperties` | Gating |
+|---|---|---|
+| SaaS `/memory/save` (`shape:'document'`) | works | `FEATURE_DOC_PROPERTY_EXTRACTION` (SaaS default **off**), inside the `DOCUMENT_NEW_STORE_ENABLED` branch of the SaaS `contextSaveHandler` |
+| Gateway `/context/save` | works | `FEATURE_DOC_PROPERTY_EXTRACTION` only — the gateway sets it **on** (`gateway-config.ts:147`) and its own handler never consults `DOCUMENT_NEW_STORE_ENABLED` |
+| **Gateway `/memory/save`** | **silently dropped** | — |
 
-So "on by default in Private" is true of the inner flag only. Any client must
-treat a **missing** `propertyExtraction` key as "extraction did not run,"
-distinct from `status:'failed'`. Confirming what the shipped Private
-distribution actually sets is a prerequisite for depending on this.
+The gateway has its **own** `handleContextSave` (`gateway-context.controller.ts:77`,
+flag checked at `:188`), separate from the SaaS controller. But
+`gateway-memory.controller.ts` enumerates the fields it threads through to the
+service and **`extractProperties` is not among them** (zero occurrences), so a
+document save through the gateway's unified endpoint returns
+`propertiesExtracted: 0` with no error. The file even carries a comment about
+bringing the surface "to parity instead of silently dropping" fields — this one
+was missed.
+
+That matters because the unified endpoint is the intended long-term surface. A
+Private client written against `/memory/save` gets a silent no-op today;
+`/context/save` works but is the surface being retired. **Wiring
+`extractProperties` through the gateway's `/memory/save` is therefore a
+prerequisite for any Private client that targets the unified endpoint.**
+
+Clients must distinguish three outcomes, not two: `status:'ok'`,
+`status:'failed'`, and **no `propertyExtraction` key at all** (feature off, or
+the request took a path that never runs extraction).
 
 Verified behaviour, from source and from a live 0.7.0 gateway:
 
@@ -718,8 +729,11 @@ The practical consequence, which sharpens Component 3:
   are where nothing can be declared in advance, and are therefore the real
   justification for server-side graph extraction. That is a backend backlog item,
   and the machinery already exists one path over (`runExtraction` accepts
-  `smartGraph`; the import path surfaces it to callers), so it is likely
-  plumbing rather than a new subsystem — **unverified**, worth scoping properly.
+  `smartGraph`), but it is **not** a flag flip: `smartGraph` only takes effect
+  inside `extraction.service.ts`'s `if (input.freeformEnabled)` branch, and the
+  document path sets `freeformEnabled: false`. Passing `smartGraph: true` today
+  would be a complete no-op — the per-collection extraction request has no
+  mentions machinery at all. This is real design work, not plumbing.
 
 Component 3 should be planned on declared edges only. Nothing in it should block
 on backend graph extraction.
