@@ -660,7 +660,24 @@ can proceed independently — it touches none of this.
 **0.7.1**. On `POST /memory/save` with `shape:'document'`, plus
 `options.collectionIds:[…]` (max 5) and a record target
 (`recordId|email|websiteUrl|customKey`). Extraction is **declared, not scored**.
-Default **on** in gateway/Private mode, **off** in the SaaS backend.
+
+**Two gates, not one — and this is a trap.** Extraction runs only inside the
+`DOCUMENT_NEW_STORE_ENABLED` branch of `contextSaveHandler`; with that gate off
+the request short-circuits to `smartUpdate` and **the response carries no
+`propertyExtraction` key at all** — a silent no-op, not an error.
+
+- `FEATURE_DOC_PROPERTY_EXTRACTION` — SaaS default **off**; the gateway sets it
+  **on** (`gateway-config.ts:147`).
+- `DOCUMENT_NEW_STORE_ENABLED` (legacy alias `CONTEXT_NEW_STORE`) — defaults
+  **off**, and **the gateway never sets it**. `.env.example:104` ships
+  `CONTEXT_NEW_STORE=true`, so deployments derived from that template are fine;
+  a minimal gateway install that sets only `DATABASE_URL`/`GATEWAY_API_KEY` is
+  not.
+
+So "on by default in Private" is true of the inner flag only. Any client must
+treat a **missing** `propertyExtraction` key as "extraction did not run,"
+distinct from `status:'failed'`. Confirming what the shipped Private
+distribution actually sets is a prerequisite for depending on this.
 
 Verified behaviour, from source and from a live 0.7.0 gateway:
 
