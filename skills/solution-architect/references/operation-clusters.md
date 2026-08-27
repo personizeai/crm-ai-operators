@@ -12,7 +12,7 @@ Five named stacks that group operations into cohesive rollout units. Use these i
 | **Pipeline Intelligence** | + score.lead-quality, analyze.buying-stage, report.pipeline-health | Day 1–2 | ✓ Live | ✓ Live |
 | **Outreach Automation** | + generate.outreach-sequence, generate.meeting-brief, analyze.reply-sentiment, act.notify-rep-handoff | Day 2–5 | ✓ Live | ✓ Live |
 | **Data Quality** | analyze.deduplication, sync.normalize-lifecycle, sync.push-properties, crm.sync-core | Day 1–3 | ✓ Live | ✓ Live |
-| **Full RevOps** | All 26 operations + subagent pipelines | Week 1–3 | ✓ Live | ✓ Live |
+| **Full RevOps** | Every registered operation + subagent pipelines | Week 1–3 | ✓ Live | ✓ Live |
 
 ---
 
@@ -161,7 +161,7 @@ sync.push-properties (after Personize properties are computed)
 
 ## Stack 5: Full RevOps
 
-**Purpose:** Full AI-operated RevOps — all 26 operations running in governed pipelines, with optimization loops.
+**Purpose:** Full AI-operated RevOps — every registered operation running in governed pipelines, with optimization loops.
 
 **Builds on:** All previous stacks.
 

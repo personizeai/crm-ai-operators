@@ -299,7 +299,7 @@ If the operation is general-purpose (not specific to one customer's business log
 2. Registry entry: import + `ALL` array addition in `src/core/operations/registry.ts`
 3. Manifest changes: new properties in `manifests/core/collections/*.json`
 4. Guideline (if new): `manifests/core/guidelines/guideline-name.md`
-5. CAPABILITY-MENU.md row: add the operation to the catalog table with correct status/cost/idempotence/run-mode columns
+5. `docs/CAPABILITY-MENU.md` row: add the operation to the catalog table with correct status/cost/idempotence/run-mode columns
 
 **PR description should include:**
 - What the operation does and why it's generally useful

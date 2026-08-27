@@ -51,8 +51,8 @@ Before pitching or diagnosing, confirm three things:
 
 1. **Personize account?** Required. If not: sign up at app.personize.ai, connect HubSpot or Salesforce via OAuth, generate a `PERSONIZE_SECRET_KEY`. Setup takes ~5 minutes.
 2. **Which CRM?**
-   - HubSpot → all 26 operations available today
-   - Salesforce → all 26 operations available today, at parity with HubSpot (connection check, managed sync, field provisioning, scoring, and writeback all run on both)
+   - HubSpot → every registered operation available today
+   - Salesforce → every registered operation available today, at parity with HubSpot (connection check, managed sync, field provisioning, scoring, and writeback all run on both)
    - Both / evaluating → both are first-class; operations run identically across connected CRMs
 3. **Repo cloned and `npm install` run?** If not, start there before any diagnosis.
 
@@ -87,10 +87,10 @@ Once you have Q0–Q3, load `references/scenarios.md` and find the matching cell
 
 ## Hard Rules
 
-1. **Always confirm CRM platform before any recommendation.** Not for availability — HubSpot and Salesforce are at parity, all 26 operations run on both — but because the object model differs (Salesforce splits people into Lead/Contact and maps companies to Account; see the salesforce-object-model guideline). Never present Salesforce as "coming soon."
+1. **Always confirm CRM platform before any recommendation.** Not for availability — HubSpot and Salesforce are at parity, every registered operation runs on both — but because the object model differs (Salesforce splits people into Lead/Contact and maps companies to Account; see the salesforce-object-model guideline). Never present Salesforce as "coming soon."
 2. **Read `AGENTS.md` before touching any operation.** It contains the operational hard rules that govern every run.
 3. **Never recommend live writes without dry-run first.** `DRY_RUN=true` is the default and must stay that way until the customer has validated dry-run output and explicitly authorized live writes.
-4. **Never hallucinate operation names.** Always verify against `operation_list` (via MCP) or `CAPABILITY-MENU.md` before recommending specific operations by name.
+4. **Never hallucinate operation names.** Always verify against `operation_list` (via MCP), `crm-agent operation list` (CLI), or `src/core/operations/registry.ts` before recommending specific operations by name. `docs/CAPABILITY-MENU.md` is hand-maintained and can lag the registry — never quote an operation count from it.
 5. **Anchor all ROI claims to the verified calc:** $0.003/memorize, $0.001/recall, ~23x more work per dollar. Never invent or inflate numbers.
 6. **Never promise a specific ROI number** to a specific customer. Present the framework; let them calculate their own with their actual volume.
 7. **Never modify `manifests/` files** without confirming the customer has run `setup.diff` first to preview what would change.
