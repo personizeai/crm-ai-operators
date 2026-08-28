@@ -7,7 +7,7 @@ Reference for the pitch phase. Contains stakeholder-specific pitches, verified R
 ## Verified ROI Framework
 
 **Unit economics (verified from app.personize.ai/pricing):**
-- Memorize (write a record to Personize): ~$0.003 per record
+- Memorize (write content to Personize): $0.003 per 1K input tokens memorized — per token, NOT per record; a typical CRM record is a fraction of 1K tokens, a call transcript is many
 - Recall (retrieve a record from Personize): ~$0.001 per record
 - Result: ~23x more work per dollar vs frontier LLM APIs alone
 
@@ -19,7 +19,7 @@ Reference for the pitch phase. Contains stakeholder-specific pitches, verified R
 **How to help the customer calculate their own ROI:**
 1. Ask: how many contacts/companies are in your CRM?
 2. Ask: how many hours/week does RevOps spend on scoring, hygiene, and sequence writing?
-3. Calculate: (hours × loaded hourly rate) vs (records × $0.003 per memorize + $0.001 per recall per operation)
+3. Calculate: (hours × loaded hourly rate) vs (input tokens memorized ÷ 1000 × $0.003 + recalls × $0.001)
 4. Show the ratio — let the customer derive the conclusion
 
 **Never promise a specific ROI number.** Present the framework. The customer's own calculation is always more credible than a vendor's claim.
@@ -96,7 +96,7 @@ Reference for the pitch phase. Contains stakeholder-specific pitches, verified R
 > "The AI cost for scoring 1,000 contacts is under $3. A RevOps analyst doing the same work manually costs $200–400 in loaded labor. That's a 100x cost reduction per task. If your team scores 5,000 contacts per month manually, you're spending $1,000–2,000 in labor on a task that costs $15 in AI."
 
 **Supporting points:**
-- Use the verified unit economics: $0.003/memorize, $0.001/recall
+- Use the verified unit economics: $0.003 per 1K input tokens memorized, $0.001 per recall
 - The first month of setup is the investment; ongoing cost is purely operational (AI API + Personize subscription)
 - Every operation run is logged with token cost — full visibility into AI spend
 
@@ -145,7 +145,7 @@ Reference for the pitch phase. Contains stakeholder-specific pitches, verified R
 | Dimension | crm-ai-operators | Custom build |
 |-----------|-----------------|-------------|
 | Time to first value | 20 minutes (dry-run) | 6–12 months |
-| Operations library | 26 operations, maintained | Build from scratch |
+| Operations library | Full library (count via `operation_list`), maintained | Build from scratch |
 | Governance layer | 18 guidelines, ready | Build from scratch |
 | Memory substrate | Personize, production-ready | Build from scratch |
 | CRM adapters | HubSpot and Salesforce, both live | Build from scratch |
@@ -169,7 +169,7 @@ Reference for the pitch phase. Contains stakeholder-specific pitches, verified R
 This demo runs entirely in dry-run mode. Nothing is written to the CRM.
 
 **Step 1 — Show the catalog (2 min)**
-Open `CAPABILITY-MENU.md` in the repo. Walk through the 26 operations grouped by namespace. Point out: 24 live, 2 scaffold. Show the status column.
+Run `operation_list` (MCP) or `crm-agent operation list` (CLI) for the live count and status of every operation — never quote a number from a doc; the registry is the source of truth. `docs/CAPABILITY-MENU.md` is the human-readable companion. Show the status column.
 
 **Step 2 — Show the governance layer (3 min)**
 Open `manifests/core/guidelines/icp-definition.md`. Show that the ICP scoring criteria are plain English, editable by the RevOps team. Say: "This is what governs every AI score. Your team controls it."

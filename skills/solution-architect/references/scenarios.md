@@ -177,6 +177,14 @@ Use the answers to Q0–Q3 from the diagnosis flow in SKILL.md to locate the cus
 **60d:** Reply sentiment tracking live. Handoff alerts for hot replies. Meeting briefs for AE calls.
 **90d:** Sequence performance tracked. Outreach-playbook guideline updated from reply analysis.
 
+### Territory Expansion (new AEs in a vertical market)
+
+**Best fit:** Startup/Growth × any maturity — sales-led vertical SaaS hiring territory AEs; typically **no RevOps function**, so the value case is AE ramp time and prep hours, never headcount offset
+**Operations:** `research.account-deep-dive`, `score.icp-fit`, `generate.meeting-brief`, `act.daily-digest`
+**30d:** ICP written in plain language by the sales leader (a narrow vertical ICP is this scenario's advantage). `score.icp-fit` dry-run on a bounded territory list (~200 accounts); sales leader + one senior AE grade top/bottom 20 — if the ranking doesn't beat their gut ≥70% of the time, stop and fix the ICP before going further.
+**60d:** `generate.meeting-brief` for every booked demo in the new territory; `act.daily-digest` for each new AE. Measure prep time per demo and whether digests surface accounts the AE didn't already know.
+**90d:** Go live for scoring and briefs only. Outreach stays human-sent (`generate.outreach-sequence` is non-idempotent, and in relationship-driven verticals one tone-deaf AI email costs more than the tool saves). Revisit self-hosting only if legal or a large customer asks where prospect data lives.
+
 ### AI Scoring
 
 **Best fit:** Any archetype × Structured or Advanced
@@ -217,6 +225,7 @@ Use the answers to Q0–Q3 from the diagnosis flow in SKILL.md to locate the cus
 |----------|----------------|-----------------|
 | Any × Messy | `analyze.deduplication` (dry-run) | 10 minutes |
 | Startup × Structured | `score.icp-fit` (dry-run) | 15 minutes |
+| Territory expansion (new AEs) | `score.icp-fit` (dry-run) on one territory list | 15 minutes |
 | Growth × Structured | `act.daily-digest` (dry-run) | 10 minutes |
 | Enterprise × any | `setup.diff` | 5 minutes |
 | Any × Advanced | `report.pipeline-health` | 10 minutes |
